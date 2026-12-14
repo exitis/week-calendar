@@ -39,20 +39,23 @@ Built with **zero frameworks, zero dependencies, and zero build steps**—pure v
 
 ```text
 week-calendar/
-├── index.html                  # Root redirect to ./public/ (for GitHub Pages root deploys)
+├── index.html                  # Root redirect to ./public/index.html
 ├── netlify.toml                # Optional Netlify build & cache headers
 └── public/
-    ├── index.html              # App shell, zero-flash theme boot, non-blocking Manrope font
-    ├── styles.css              # Design tokens, light/dark themes, layout, reduced-motion rules
+    ├── index.html              # App shell, zero-flash theme boot, Manrope variable font
+    ├── styles.css              # Design tokens, light/dark themes, color-mix fallbacks, 100dvh
     ├── icon.svg                # App icon
     ├── manifest.webmanifest    # Web app manifest
     ├── _headers                # Cache & security headers for Cloudflare Pages
     └── js/
         ├── dates.js            # UTC-midnight date math, cached Intl formatters, season phase
         ├── colors.js           # OKLCH -> sRGB gamut-clamped colour engine & cache
-        ├── state.js            # localStorage persistence, validation, remapping, backup/sync
-        ├── gestures.js         # Unified pointer gesture engine (pager, scrubber, sheets)
-        └── app.js              # Targeted DOM rendering, sheets, keyboard & midnight rollover
+        ├── state.js            # localStorage persistence, key normalization, remap, backup/sync
+        ├── gestures.js         # Unified pointer gesture engine with pointercancel safety
+        ├── sheet.js            # Reusable modal bottom sheet, circular focus trap, rollText
+        ├── week-sheet.js       # Week inspector/editor, swipe carousel, bounded navigation
+        ├── settings-sheet.js   # Settings controls, export, two-step restore confirmation
+        └── app.js              # Shell, pager, year grid, O(1) scrubber, unified state transitions
 ```
 
 ---
@@ -60,7 +63,7 @@ week-calendar/
 ## Run Locally or Deploy Free
 
 ### 1. Run on Your PC (No Server Needed)
-Download or clone this repository and double-click `public/index.html`—it opens and works immediately in any modern browser.
+Download or clone this repository and double-click `public/index.html` (or root `index.html`)—it opens and works immediately in any modern browser.
 
 ### 2. Deploy Free on GitHub Pages
 1. Fork this repository to your GitHub account.
