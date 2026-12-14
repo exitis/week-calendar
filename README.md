@@ -1,80 +1,64 @@
 # Week Calendar
 
-A minimal, continuous week-by-week calendar that replaces month grids with one unbroken ribbon of weeks. Every week is coloured by Earth's season and day length, giving you a calm, visual sense of where you are in the year.
+A minimal, offline-first week-by-week calendar that replaces month grids with one unbroken ribbon of weeks. Every week is coloured by Earth's season and day length, paired with optional lunar Panchang tracking, weekly ratings, and private local-first notes.
 
-**Live Demo:** [exitis.github.io/week-calendar](https://exitis.github.io/week-calendar/)
-
----
+**Live App:** [exitis.github.io/week-calendar](https://exitis.github.io/week-calendar/)
 
 ## Features
 
-- **All Weeks View:** See the entire year as one continuous, gapless grid of weeks with a scrubbable season ribbon at the bottom, quick year navigation, and a **This week** jump button.
-- **Current Week Focus:** Displays today's date, current season, days remaining until the next solstice or equinox, a large week number, quick notes, and a full-year daylight progress bar.
-- **Week Sheet (Notes & Ratings):** Tap any week to write notes, rate how the week felt (**Rough / Okay / Strong**), and swipe smoothly between adjacent weeks.
-- **Customisable Settings:** Switch between **Jan 1 = Week 1** and **ISO 8601**, choose Sunday or Monday as the first day of the week, toggle **Auto / Dark / Light** themes, and pick **Auto / Northern / Southern** hemisphere season colours.
-- **Private & Local-First:** All notes and ratings stay on your device (`localStorage`) with zero accounts, tracking, or servers. Use **Settings → Backup** to copy and restore your data safely across devices.
+- **All Weeks View:** Browse the entire year as one continuous, gapless grid of weeks with a scrubbable season ribbon at the bottom, quick year navigation, and a **This week** jump button.
+- **Current Week Focus:** Displays today's date, current season countdown, live lunar phase & Tithi (when enabled), a large week badge, quick rating, rich notes, and a full-year daylight progress bar.
+- **Long-Press Week Peek:** Press and hold any week row for a contextual quick-peek popover showing relative timing, date range, season/lunar chips, note preview, and inline rating.
+- **Week Sheet & Focus Notes:** Tap any week to open its detail sheet, rate past or current weeks (**Rough / Okay / Strong**), swipe between adjacent weeks, and write formatted notes (bold, italic, strikethrough, bullet/numbered lists) in a distraction-free focus editor.
+- **Customisable Settings:** Switch between **Jan 1 = Week 1** and **ISO 8601**, choose Sunday or Monday as the first day of the week, toggle **Auto / Light / Dark** themes, enable or hide **Lunar rhythm** (Purnima, Amavasya, Tithi), and pick **India · 6 Seasons**, **Northern Hemisphere**, or **Southern Hemisphere**.
+- **Private & Local-First with Isolated Backups:** All notes and ratings stay on your device (`localStorage`) with zero accounts, tracking, or servers. **Backup & Sync** separates **Personal Data** (notes & ratings) from **Settings Preset** (shareable theme, seasons, and calendar rules).
+- **Offline-First PWA:** Pre-caches all core assets via Service Worker (`public/sw.js`) so the app loads and works reliably offline.
 
----
+## Design System
 
-## How to Use
-
-1. **Browse your year:** Open **All weeks** to scroll through the year, or drag along the coloured **year strip** at the bottom to scrub rapidly to any week.
-2. **Log notes & ratings:** Tap any week row to open its sheet. Write notes (auto-saved as you type) and rate past or current weeks. Swipe left/right inside the sheet (or use arrow keys on desktop) to move between weeks.
-3. **Check today at a glance:** Swipe or tap **Current week** to see today's season countdown, this week's days, your current notes, and year progress.
-4. **Move data to another device:** Open **Settings** (top-right icon) → **Copy my data**, then paste it into **Restore** on your other device.
-
----
-
-## Design Philosophy
-
-- **Season hues = When:** Week numbers are computed in perceptually uniform **OKLCH**, mapping hue to the astronomical season and lightness/chroma to day length while maintaining **WCAG 2.2 AA** contrast (≥ 4.5:1). Lived weeks are solid; future weeks are soft tints.
-- **Warm amber = Now:** Reserved exclusively for today, the current week, and the active tab.
-- **Okabe–Ito palette = Rating:** Colour-blind-safe vermillion, slate, and bluish-green tint the day cells (never the week number) so *how a week felt* never competes with *when it happened*.
-
----
+- **Neutral Chrome + 3-Channel Color Discipline:** App chrome (`tabs`, buttons, settings, focus rings) stays strictly achromatic in Warm Stone (Light) and 4-step Warm Obsidian (Dark) so semantic data stands out clearly.
+- **OKLCH Season Hues (`When`):** Week numbers and scrubbers are computed in perceptually uniform **OKLCH** with sRGB chroma gamut-clamping to maintain **WCAG 2.2 AA** contrast (`>= 4.5:1`) across all 365 days. Lived weeks are solid; future weeks are soft tints.
+- **Okabe–Ito Palette (`Rating`):** Colourblind-safe vermillion, slate, and bluish-green tint the day cells only—never the week number.
+- **Lunar Icon Polarity:** Filled golden-amber disc for **Purnima** (Full Moon) and hollow unlit ring for **Amavasya** (New Moon).
 
 ## Tech Stack & Project Structure
 
-Built with **zero frameworks, zero dependencies, and zero build steps**—pure vanilla HTML, CSS, and modular JavaScript using relative paths so it runs identically on any static host or directly from your hard drive.
+Built with **zero frameworks, zero dependencies, and zero build steps**—pure vanilla HTML, CSS, and modular JavaScript (`window.WC` IIFE modules) using relative `./` paths so it runs identically on any static host, offline PWA, or desktop/mobile webview wrapper.
 
 ```text
 week-calendar/
 ├── index.html                  # Root redirect to ./public/index.html
+├── AGENTS.md                   # Repository architecture & coding invariants
+├── CHANGELOG.md                # Release history & file inventory
 ├── netlify.toml                # Optional Netlify build & cache headers
 └── public/
-    ├── index.html              # App shell, zero-flash theme boot, Manrope variable font
-    ├── styles.css              # Design tokens, light/dark themes, color-mix fallbacks, 100dvh
-    ├── icon.svg                # App icon
-    ├── manifest.webmanifest    # Web app manifest
+    ├── index.html              # App shell, zero-flash theme boot, Manrope font
+    ├── styles.css              # Design tokens, Light/Dark themes, color-mix fallbacks
+    ├── icon.svg                # Vector app icon
+    ├── manifest.webmanifest    # PWA manifest
+    ├── sw.js                   # Offline-first Service Worker (week-calendar-v12)
     ├── _headers                # Cache & security headers for Cloudflare Pages
     └── js/
-        ├── dates.js            # UTC-midnight date math, cached Intl formatters, season phase
+        ├── dates.js            # UTC-midnight date math, 3-mode weeks, season & Ritu phases
+        ├── lunar.js            # 25-term Meeus lunar/solar engine, sunrise, Tithi & Paksha
         ├── colors.js           # OKLCH -> sRGB gamut-clamped colour engine & cache
-        ├── state.js            # localStorage persistence, key normalization, remap, backup/sync
+        ├── state.js            # localStorage persistence (wk2 v7), remap, data/settings backup
         ├── gestures.js         # Unified pointer gesture engine with pointercancel safety
-        ├── sheet.js            # Reusable modal bottom sheet, circular focus trap, rollText
-        ├── week-sheet.js       # Week inspector/editor, swipe carousel, bounded navigation
-        ├── settings-sheet.js   # Settings controls, export, two-step restore confirmation
-        └── app.js              # Shell, pager, year grid, O(1) scrubber, unified state transitions
+        ├── sheet.js            # Swipe-to-dismiss modal bottom sheet, focus trap, rollText
+        ├── week-sheet.js       # Week inspector/editor, swipe carousel, Dual-Twin rhythm tiles
+        ├── settings-sheet.js   # Theme, seasons, lunar, numbering & zero-jump backup drawer
+        └── app.js              # Shell, pager, year grid, scrubber, peek card, rich notes, SW
 ```
 
----
+## Run Locally or Deploy
 
-## Run Locally or Deploy Free
+### Run Locally
+Clone or download this repository and open `public/index.html` (or serve `public/` over any static HTTP server for Service Worker support).
 
-### 1. Run on Your PC (No Server Needed)
-Download or clone this repository and double-click `public/index.html` (or root `index.html`)—it opens and works immediately in any modern browser.
+### GitHub Pages
+1. Go to **Settings → Pages**.
+2. Under **Build and deployment**, select **Deploy from a branch**, choose `main` and `/ (root)`, and save.
 
-### 2. Deploy Free on GitHub Pages
-1. Fork this repository to your GitHub account.
-2. Go to **Settings → Pages**.
-3. Under **Build and deployment**, select **Deploy from a branch**, choose `main` and `/ (root)`, and click **Save**.
-4. Your site will be live in about a minute at `https://<your-username>.github.io/week-calendar/`.
-
-### 3. Deploy Free on Cloudflare Pages
-1. Sign in to [Cloudflare Pages](https://pages.cloudflare.com/) and connect your GitHub repository.
-2. Leave **Build command** empty and set **Build output directory** to `public`.
-3. Deploy—every future push to `main` updates automatically with global CDN caching.
-
-### 4. Deploy Free on Netlify
-Connect the repository in Netlify; `netlify.toml` is already configured to publish `public/` automatically.
+### Cloudflare Pages / Netlify
+- **Cloudflare Pages:** Leave build command empty and set build output directory to `public`.
+- **Netlify:** `netlify.toml` is pre-configured to publish `public/`.
