@@ -1,1 +1,77 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#0b0f17"/><g fill="none" stroke-width="6" stroke-linecap="round"><path d="M14 20h36" stroke="#5f9ad8"/><path d="M14 32h36" stroke="#6fbf73"/><path d="M14 44h22" stroke="#e0a43a"/></g><circle cx="46" cy="44" r="4" fill="#ffb547"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <!-- Warm Obsidian matte canvas with subtle top studio sheen -->
+    <radialGradient id="bg-glow" cx="50%" cy="18%" r="85%">
+      <stop offset="0%" stop-color="#2B2A27"/>
+      <stop offset="55%" stop-color="#1D1D1B"/>
+      <stop offset="100%" stop-color="#141412"/>
+    </radialGradient>
+
+    <!-- Warm Stone paper tile subtle top-to-bottom depth -->
+    <linearGradient id="card-fill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FAF9F5"/>
+      <stop offset="72%" stop-color="#F4F2EC"/>
+      <stop offset="100%" stop-color="#E7E3D9"/>
+    </linearGradient>
+
+    <!-- Tactile top tab gradient -->
+    <linearGradient id="tab-fill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="55%" stop-color="#F2EFE8"/>
+      <stop offset="100%" stop-color="#D4CFC4"/>
+    </linearGradient>
+
+    <!-- Rich warm amber highlight for Today -->
+    <linearGradient id="today-bar" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#E59835"/>
+      <stop offset="100%" stop-color="#D17B1E"/>
+    </linearGradient>
+
+    <!-- Soft elevation shadow beneath the Warm Stone tile -->
+    <filter id="card-shadow" x="-15%" y="-12%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="22" stdDeviation="24" flood-color="#000000" flood-opacity="0.48"/>
+    </filter>
+
+    <!-- Subtle recessed shadow around top tabs -->
+    <filter id="tab-shadow" x="-25%" y="-15%" width="150%" height="145%">
+      <feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#181816" flood-opacity="0.22"/>
+    </filter>
+  </defs>
+
+  <!-- Full-bleed Warm Obsidian background (Android Adaptive Icon safe) -->
+  <rect width="1024" height="1024" fill="url(#bg-glow)"/>
+
+  <!-- Centered Warm Stone rounded calendar tile (within Android 66% safe zone) -->
+  <g filter="url(#card-shadow)">
+    <rect x="204" y="204" width="616" height="616" rx="126" fill="url(#card-fill)"/>
+    <!-- Crisp subtle inner rim highlight -->
+    <rect x="206" y="206" width="612" height="612" rx="124" fill="none" stroke="#FFFFFF" stroke-opacity="0.65" stroke-width="4"/>
+  </g>
+
+  <!-- Two clean top binding slots + sculptural Warm Stone tabs -->
+  <rect x="326" y="196" width="54" height="66" rx="16" fill="#2A2926" fill-opacity="0.22"/>
+  <rect x="644" y="196" width="54" height="66" rx="16" fill="#2A2926" fill-opacity="0.22"/>
+
+  <g filter="url(#tab-shadow)">
+    <rect x="330" y="172" width="46" height="84" rx="14" fill="url(#tab-fill)"/>
+    <rect x="648" y="172" width="46" height="84" rx="14" fill="url(#tab-fill)"/>
+  </g>
+
+  <!-- 7-day minimal week rhythm bars: 6 muted Warm Stone gray + 1 tall Warm Amber (Today) -->
+  <g>
+    <!-- Day 1 -->
+    <rect x="296" y="434" width="34" height="196" rx="17" fill="#C9C4B9"/>
+    <!-- Day 2 -->
+    <rect x="362" y="434" width="34" height="196" rx="17" fill="#C9C4B9"/>
+    <!-- Day 3 -->
+    <rect x="428" y="434" width="34" height="196" rx="17" fill="#C9C4B9"/>
+    <!-- Day 4 (Today — focal anchor) -->
+    <rect x="495" y="384" width="34" height="296" rx="17" fill="url(#today-bar)"/>
+    <!-- Day 5 -->
+    <rect x="562" y="434" width="34" height="196" rx="17" fill="#C9C4B9"/>
+    <!-- Day 6 -->
+    <rect x="628" y="434" width="34" height="196" rx="17" fill="#C9C4B9"/>
+    <!-- Day 7 -->
+    <rect x="694" y="434" width="34" height="196" rx="17" fill="#C9C4B9"/>
+  </g>
+</svg>
