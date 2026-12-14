@@ -40,11 +40,11 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
 
-      - name: Pin stable Android SDK 35, Build Tools 35, and NDK 27 LTS
+      - name: Pin stable Android SDK 36, Build Tools 36, and NDK 27 LTS
         run: |
-          echo "y" | sdkmanager "ndk;27.2.12479018" "platforms;android-35" "build-tools;35.0.0"
+          echo "y" | sdkmanager "ndk;27.2.12479018" "platforms;android-36" "build-tools;36.0.0"
           echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
-          echo "ANDROID_BUILD_TOOLS=$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_ENV"
+          echo "ANDROID_BUILD_TOOLS=$ANDROID_HOME/build-tools/36.0.0" >> "$GITHUB_ENV"
 
       - name: Configure Gradle Maven mirror
         run: |
@@ -75,11 +75,11 @@ jobs:
       - name: Install dependencies
         run: npm install
 
-      - name: Initialize Tauri Android project and pin SDK 35
+      - name: Initialize Tauri Android project and pin SDK 36/35
         run: |
           npx tauri android init --ci
           GRADLE_FILE="src-tauri/gen/android/app/build.gradle.kts"
-          sed -i -E 's/compileSdk\s*=\s*[0-9]+/compileSdk = 35/g' "$GRADLE_FILE"
+          sed -i -E 's/compileSdk\s*=\s*[0-9]+/compileSdk = 36/g' "$GRADLE_FILE"
           sed -i -E 's/targetSdk\s*=\s*[0-9]+/targetSdk = 35/g' "$GRADLE_FILE"
           grep -E "compileSdk|targetSdk|minSdk" "$GRADLE_FILE" || true
 
