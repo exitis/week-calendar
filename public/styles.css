@@ -1,0 +1,1034 @@
+/*
+ Colour system (see README for the research behind it)
+ - Neutrals stay cool and quiet so the only saturated hues on screen carry meaning.
+ - --acc (warm amber) is reserved for "now": warm, high-contrast hues pop out pre-attentively.
+ - Week colours are computed in JS in OKLCH (perceptually uniform): hue = season, lightness/chroma = daylight.
+ - Ratings use the Okabe-Ito colour-blind-safe pair (vermillion / bluish-green) plus a neutral.
+*/
+:root {
+  --bg: #f4f5f8;
+  --card: #fff;
+  --line: #e0e4ea;
+  --box: #a9b2c1;
+  --ink: #12151b;
+  --mute: #505b6e;
+  --acc: #b45309;
+  --acct: #8f4204;
+  --acc2: #0f766e;
+  --cur: #fbe9d3;
+  --on: #fff;
+  --r1: #b84a00;
+  --r2: #5b6678;
+  --r3: #00775a;
+  color-scheme: light;
+  --sans: "Manrope", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --ez: cubic-bezier(.32, .72, 0, 1);
+  --t1: .14s;
+  --t2: .32s;
+  --t3: .42s;
+  box-sizing: border-box;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+:root[data-theme="dark"] {
+  --bg: #0b0f17;
+  --card: #151b27;
+  --line: #242d3d;
+  --box: #3d485e;
+  --ink: #f2f4f8;
+  --mute: #a3adbf;
+  --acc: #ffb547;
+  --acct: #ffc366;
+  --acc2: #4fd1c5;
+  --cur: #2c2519;
+  --on: #0b0f17;
+  --r1: #f28c4e;
+  --r2: #9aa4b5;
+  --r3: #3ccb9c;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html {
+  height: 100%;
+  overscroll-behavior: none;
+  background: var(--bg);
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 400 15px/1.45 var(--sans);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  height: 100%;
+  overflow: hidden;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+  transition:
+    transform var(--t1) var(--ez),
+    background-color var(--t2) var(--ez),
+    color var(--t2) var(--ez),
+    border-color var(--t2) var(--ez);
+}
+
+:focus-visible {
+  outline: 2px solid var(--acc);
+  outline-offset: 2px;
+}
+
+/* ---------- Shell & Tabs ---------- */
+#app {
+  height: 100%;
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  max-width: 520px;
+  margin: 0 auto;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.app textarea {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 16px 0;
+}
+
+.brand {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.ico {
+  width: 44px;
+  height: 44px;
+  margin-right: -10px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--mute);
+}
+
+.ico:active {
+  background: var(--card);
+}
+
+.tabs {
+  --p: 0;
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: var(--card);
+  border: 1px solid var(--box);
+  border-radius: 14px;
+  padding: 4px;
+  margin: 10px 16px 0;
+  flex: none;
+}
+
+.tabs button {
+  position: relative;
+  z-index: 1;
+  text-align: center;
+  padding: 10px 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--mute);
+  border-radius: 10px;
+}
+
+.tabs button:nth-of-type(1) {
+  color: color-mix(in srgb, var(--on) calc((1 - var(--p)) * 100%), var(--mute));
+}
+
+.tabs button:nth-of-type(2) {
+  color: color-mix(in srgb, var(--on) calc(var(--p) * 100%), var(--mute));
+}
+
+.ind {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc(50% - 4px);
+  background: var(--acc);
+  border-radius: 10px;
+  transform: translateX(calc(var(--p) * 100%));
+  will-change: transform;
+}
+
+.pager {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  margin-top: 6px;
+  position: relative;
+}
+
+.pager,
+.pager * {
+  touch-action: pan-y;
+}
+
+.pager .strip,
+.pager .strip * {
+  touch-action: none;
+}
+
+.trk {
+  display: flex;
+  height: 100%;
+  will-change: transform;
+}
+
+.pane {
+  flex: 0 0 100%;
+  width: 100%;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  padding: 10px 16px 28px;
+  --field: var(--card);
+}
+
+.pl {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-bottom: 12px;
+}
+
+/* ---------- Current Week Pane ---------- */
+#p1 {
+  display: flex;
+  flex-direction: column;
+}
+
+#p1 > * {
+  flex: none;
+}
+
+.tdy {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  font-size: 16px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.tdy > span {
+  font-size: 11px;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--acc);
+}
+
+.sea {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 2px;
+  font: 500 13px/1.3 var(--sans);
+  color: var(--mute);
+}
+
+.sea i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.sea b {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.big {
+  font: 800 128px/1 var(--sans);
+  text-align: center;
+  letter-spacing: -.04em;
+  margin: 0 0 6px;
+}
+
+.days {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+  margin: 20px 0 16px;
+}
+
+.d {
+  border-radius: 12px;
+  padding: 8px 0;
+  text-align: center;
+  border: 1px solid var(--box);
+  background: var(--card);
+  color: var(--mute);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+
+.d i {
+  display: block;
+  font: normal 600 17px/1.35 var(--sans);
+  color: var(--ink);
+}
+
+.d.p {
+  background: transparent;
+  border-color: var(--line);
+}
+
+.d.p i {
+  color: var(--mute);
+  font-weight: 500;
+}
+
+.d.t {
+  background: var(--acc);
+  border-color: var(--acc);
+  color: var(--on);
+}
+
+.d.t i {
+  color: var(--on);
+  font-weight: 700;
+}
+
+.q {
+  font-size: 12px;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--mute);
+  margin: 18px 0 8px;
+  font-weight: 700;
+}
+
+#p1 .q {
+  margin-top: 4px;
+}
+
+textarea {
+  width: 100%;
+  min-height: 96px;
+  background: var(--field, var(--bg));
+  color: var(--ink);
+  border: 1px solid var(--box);
+  border-radius: 14px;
+  padding: 12px 14px;
+  font: 16px/1.4 var(--sans);
+  resize: none;
+  outline: 0;
+  display: block;
+  touch-action: pan-y;
+}
+
+textarea::placeholder {
+  color: var(--mute);
+}
+
+textarea:focus {
+  border-color: var(--acc);
+}
+
+#p1 textarea {
+  flex: 1;
+  min-height: 110px;
+}
+
+.prog {
+  height: 10px;
+  border-radius: 99px;
+  background: var(--box);
+  overflow: hidden;
+}
+
+#p1 .prog {
+  margin-top: 20px;
+}
+
+.prog i {
+  display: block;
+  height: 100%;
+  background-color: var(--acc2);
+  background-repeat: no-repeat;
+  border-radius: 99px;
+  transform-origin: left;
+  animation: grow var(--t3) var(--ez) both;
+}
+
+.cap {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  color: var(--mute);
+  margin: 8px 0 24px;
+  font-weight: 500;
+}
+
+.cap b {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+/* ---------- All Weeks Pane ---------- */
+.lh {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.yr {
+  display: flex;
+  align-items: center;
+  margin-left: -8px;
+}
+
+.yr button {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  color: var(--mute);
+  text-align: center;
+  font-size: 22px;
+}
+
+.yr button:active {
+  background: var(--card);
+}
+
+.yr span {
+  font-size: 22px;
+  font-weight: 700;
+  min-width: 64px;
+  text-align: center;
+}
+
+.today {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--on);
+  background: var(--acc);
+  border-radius: 99px;
+  padding: 8px 14px;
+  transition: opacity var(--t2) var(--ez), transform var(--t1) var(--ez);
+}
+
+.today.at {
+  background: transparent;
+  color: var(--acct);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--acc) 55%, transparent);
+}
+
+.cal {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--box);
+  border-radius: 20px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--card) 50%, var(--bg));
+}
+
+.wh,
+.row {
+  display: grid;
+  grid-template-columns: 42px repeat(7, 1fr);
+  gap: 4px;
+}
+
+.wh {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--card) 70%, var(--bg));
+}
+
+.wh span {
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--mute);
+  padding: 5px 0;
+  border-radius: 8px;
+}
+
+.wh span.t {
+  background: var(--acc);
+  color: var(--on);
+}
+
+#list {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  padding: 4px 10px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%);
+}
+
+#list::-webkit-scrollbar {
+  display: none;
+}
+
+/* Rows sit 4px apart — the same gap as between days — so the grid reads as one continuous run of days */
+.row {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  padding: 2px 0;
+  transition: transform var(--t2) var(--ez), opacity var(--t2) var(--ez);
+}
+
+.row::before {
+  content: "";
+  position: absolute;
+  inset: 0 -6px;
+  z-index: -1;
+  border-radius: 16px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--t2) var(--ez);
+  background: color-mix(in srgb, var(--acc) 13%, var(--card));
+  box-shadow:
+    inset 0 0 0 1.5px color-mix(in srgb, var(--acc) 60%, transparent),
+    0 10px 24px -10px rgba(0, 0, 0, .55);
+}
+
+.row.cur::after {
+  content: "";
+  position: absolute;
+  inset: -1px -4px;
+  border-radius: 14px;
+  pointer-events: none;
+  box-shadow:
+    inset 0 0 0 1.5px color-mix(in srgb, var(--acc) 70%, transparent),
+    0 0 14px color-mix(in srgb, var(--acc) 24%, transparent);
+}
+
+.row.hl {
+  transform: translateY(-2px);
+}
+
+.row.hl::before {
+  opacity: 1;
+}
+
+#list.scrub .row:not(.hl) {
+  opacity: .38;
+}
+
+.wn,
+.c {
+  height: 44px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  display: grid;
+  place-items: center;
+  position: relative;
+  transition:
+    transform var(--t1) var(--ez),
+    background-color var(--t2) var(--ez),
+    border-color var(--t2) var(--ez);
+}
+
+/* Week number = Earth's season: lived weeks are solid, future weeks are tints */
+.wn {
+  width: 36px;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--on);
+  background: var(--s, var(--acc2));
+  border-color: var(--s, var(--acc2));
+}
+
+.row:not(.past):not(.cur) .wn {
+  background: color-mix(in srgb, var(--s, var(--acc2)) 14%, transparent);
+  color: var(--st, var(--acc2));
+  border-color: color-mix(in srgb, var(--s, var(--acc2)) 45%, transparent);
+  font-weight: 700;
+}
+
+.wn.n::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.c {
+  font-size: 15px;
+  color: var(--mute);
+  background: transparent;
+  font-weight: 500;
+  line-height: 1.1;
+}
+
+.c.p,
+.row.past .c {
+  background: var(--card);
+  border-color: var(--box);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.c.t {
+  background: var(--acc);
+  border-color: var(--acc);
+  color: var(--on);
+  font-weight: 700;
+}
+
+/* The 1st of every month is labelled: month starts are temporal landmarks */
+.c.m {
+  align-content: center;
+}
+
+.c small {
+  display: block;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--st, var(--mute));
+  margin-bottom: 1px;
+}
+
+.c.t small {
+  color: inherit;
+}
+
+/* Rating tints the whole week (how it felt), never the week number (when it was) */
+.row.r1 .c:not(.t) {
+  background: color-mix(in srgb, var(--r1) 16%, var(--card));
+  border-color: color-mix(in srgb, var(--r1) 60%, transparent);
+}
+
+.row.r2 .c:not(.t) {
+  background: color-mix(in srgb, var(--r2) 16%, var(--card));
+  border-color: color-mix(in srgb, var(--r2) 60%, transparent);
+}
+
+.row.r3 .c:not(.t) {
+  background: color-mix(in srgb, var(--r3) 16%, var(--card));
+  border-color: color-mix(in srgb, var(--r3) 60%, transparent);
+}
+
+.row:active .c {
+  border-color: var(--mute);
+}
+
+.row:active .wn,
+.row:active .c {
+  transform: scale(.94);
+}
+
+/* ---------- Year Strip (Season Ribbon) ---------- */
+.strip {
+  display: flex;
+  gap: 2px;
+  height: 48px;
+  margin: 12px 0 0;
+  flex: none;
+  align-items: flex-end;
+  touch-action: none;
+  cursor: ew-resize;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.strip i {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  border-radius: 3px;
+  background: var(--s, var(--box));
+  opacity: .3;
+  height: 45%;
+  position: relative;
+}
+
+.strip .p {
+  opacity: 1;
+  height: 70%;
+}
+
+.strip .r1 {
+  box-shadow: inset 0 4px 0 var(--r1), inset 0 6px 0 var(--bg);
+}
+
+.strip .r2 {
+  box-shadow: inset 0 4px 0 var(--r2), inset 0 6px 0 var(--bg);
+}
+
+.strip .r3 {
+  box-shadow: inset 0 4px 0 var(--r3), inset 0 6px 0 var(--bg);
+}
+
+.strip .c {
+  background: var(--acc);
+  height: 100%;
+  opacity: 1;
+  box-shadow: 0 0 10px var(--acc);
+}
+
+.strip .h {
+  background: var(--ink);
+  opacity: 1;
+  height: 100%;
+}
+
+.strip .h::before {
+  content: attr(data-t);
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--ink);
+  color: var(--bg);
+  font: 700 12px var(--sans);
+  padding: 4px 9px;
+  border-radius: 8px;
+  white-space: nowrap;
+  z-index: 3;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, .35);
+}
+
+.strip i:nth-child(-n+6).h::before {
+  left: 0;
+  transform: none;
+}
+
+.strip i:nth-last-child(-n+6).h::before {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+
+/* ---------- Bottom Sheets ---------- */
+.ov {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, .6);
+  z-index: 20;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  animation: fade var(--t2) var(--ez);
+}
+
+.sh {
+  width: 100%;
+  max-width: 520px;
+  background: var(--card);
+  border-radius: 24px 24px 0 0;
+  padding: 16px 18px calc(22px + env(safe-area-inset-bottom, 0px));
+  max-height: 90vh;
+  max-height: 90dvh;
+  overflow: auto;
+  animation: sl var(--t3) var(--ez);
+  touch-action: none;
+}
+
+.sh:focus {
+  outline: none;
+}
+
+.sh h3 {
+  margin: 0;
+  font: 700 32px/1.1 var(--sans);
+}
+
+.sh h3 em {
+  font-style: normal;
+  color: var(--acc);
+}
+
+.sh .rg {
+  color: var(--mute);
+  margin-top: 6px;
+  font-weight: 500;
+}
+
+.hd {
+  position: relative;
+  height: 28px;
+  margin: -10px 0 2px;
+}
+
+.hd::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 12px;
+  width: 40px;
+  height: 4px;
+  margin-left: -20px;
+  border-radius: 2px;
+  background: var(--box);
+}
+
+.sn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sn > div {
+  text-align: center;
+  flex: 1;
+}
+
+.nv {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid var(--box);
+  text-align: center;
+  font-size: 22px;
+  color: var(--ink);
+}
+
+.nv:active {
+  background: var(--bg);
+}
+
+.chip {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  padding: 3px 9px;
+  border-radius: 99px;
+  background: var(--bg);
+  color: var(--ink);
+  border: 1px solid var(--box);
+  margin-right: 8px;
+  text-transform: uppercase;
+}
+
+.chip.cc {
+  background: var(--acc);
+  border-color: var(--acc);
+  color: var(--on);
+}
+
+.chip i {
+  font-style: normal;
+}
+
+.dw {
+  position: relative;
+  overflow: hidden;
+  margin: 6px 0 4px;
+}
+
+#dy,
+.dw .days {
+  margin: 0;
+}
+
+.seg {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.seg button {
+  flex: 1;
+  text-align: center;
+  padding: 12px 8px;
+  border-radius: 12px;
+  border: 1px solid var(--box);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink);
+  min-width: 84px;
+}
+
+.seg button.on {
+  background: var(--acc);
+  border-color: var(--acc);
+  color: var(--on);
+  font-weight: 700;
+}
+
+.seg button[data-r="1"].on {
+  background: var(--r1);
+  border-color: var(--r1);
+  color: var(--on);
+}
+
+.seg button[data-r="2"].on {
+  background: var(--r2);
+  border-color: var(--r2);
+  color: var(--on);
+}
+
+.seg button[data-r="3"].on {
+  background: var(--r3);
+  border-color: var(--r3);
+  color: var(--on);
+}
+
+.seg.off {
+  opacity: .35;
+  pointer-events: none;
+}
+
+.seg button:disabled {
+  cursor: default;
+}
+
+.seg button.danger {
+  background: var(--r1);
+  border-color: var(--r1);
+  color: var(--on);
+  font-weight: 700;
+}
+
+.hint {
+  font-size: 12px;
+  color: var(--mute);
+  margin: 8px 2px 0;
+  font-weight: 500;
+}
+
+.ft {
+  display: flex;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.sec {
+  padding: 14px 18px;
+  border-radius: 14px;
+  border: 1px solid var(--box);
+  font-weight: 700;
+  color: var(--ink);
+  text-align: center;
+}
+
+.sec:disabled {
+  opacity: .35;
+  pointer-events: none;
+}
+
+.done {
+  flex: 1;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--acc);
+  color: var(--on);
+  font-weight: 700;
+  text-align: center;
+}
+
+.nv:active,
+.seg button:active,
+.done:active,
+.today:active,
+.ico:active {
+  transform: scale(.96);
+}
+
+.tk {
+  position: relative;
+  display: inline-block;
+}
+
+.tk > .g {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  text-align: center;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.chip,
+.d,
+.d i {
+  transition:
+    background-color var(--t2) var(--ez),
+    border-color var(--t2) var(--ez),
+    color var(--t2) var(--ez);
+}
+
+/* ---------- Status Toast ---------- */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: 40;
+  max-width: calc(100% - 32px);
+  background: var(--ink);
+  color: var(--bg);
+  font: 600 13px/1.35 var(--sans);
+  padding: 10px 14px;
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .35);
+  animation: fade var(--t2) var(--ez);
+}
+
+@keyframes grow {
+  from { transform: scaleX(0); }
+}
+
+@keyframes fade {
+  from { opacity: 0; }
+}
+
+@keyframes sl {
+  from { transform: translateY(100%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
