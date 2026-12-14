@@ -1,13 +1,15 @@
 /*
- Main UI controller for Week Calendar.
- Preserves the exact visual design, colour channels, and gestures while using
- targeted DOM updates, cached formatters, safe restore, and full multi-tab sync.
+ Main application coordinator for Week Calendar.
+ Mounts the shell once, tracks visible Month + Season in O(log N) without truncation,
+ drives a single jitter-free floating scrubber HUD + Monday-aligned highlight badge,
+ and registers the offline Service Worker.
 */
 (function (root) {
   'use strict';
 
   var WC = root.WC;
   var dates = WC.dates;
+  var lunar = WC.lunar;
   var colors = WC.colors;
   var store = WC.state;
   var gestures = WC.gestures;
@@ -18,16 +20,17 @@
   var darkQuery = matchMedia('(prefers-color-scheme: dark)');
 
   var RATING_NAMES = ['', 'Rough', 'Okay', 'Strong'];
-  var EASE = 'cubic-bezier(.32,.72,0,1)';
-  var DUR_MED = 320;
-  var DUR_LONG = 420;
+  var EASE = 'cubic-bezier(.2,0,0,1)';
+  var DUR_MED = 300;
+  var DUR_LONG = 400;
+  var DUR_SCRUB = 280;
 
   var todayMs = dates.todayUtcMs();
   var viewYear = null;
   var currentKey = '';
   var isDark = false;
 
-  /* Pager & interaction state */
+  /* Pager, scroll cache & interaction state */
   var pagerX = 0;
   var pagerWidth = 1;
   var activeTab = 0;
@@ -35,11 +38,22 @@
   var pagerFrame = 0;
   var pagerBaseX = 0;
   var scrubIndex = -1;
+  var scrubTargetTop = null;
+  var scrubCamFrame = 0;
+  var scrubLerp = 0.085;
+  var scrubLastX = 0;
+  var scrubLastT = 0;
+  var highlightedIndex = -1;
+  var stripRect = null;
   var highlightTimer = 0;
   var toastTimer = 0;
   var resizeFrame = 0;
+  var curRowCenter = null;
+  var todayBtnAt = null;
+  var pendingSync = null;
+  var rowMeta = [];
+  var lastScrollIdx = -1;
 
-  /* Cached shell element references (created once in mountShell) */
   var ui = {};
 
   function escapeHtml(str) {
@@ -47,6 +61,363 @@
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch];
     });
   }
+
+  /* Lightweight, XSS-safe rich note sanitizer & toolbar binder (Bold, Italic, Strike, Bullet & Numbered list) */
+  var MAX_NOTE_CHARS = 10000;
+  var ALLOWED_TAGS = { B: 1, STRONG: 1, I: 1, EM: 1, S: 1, STRIKE: 1, DEL: 1, UL: 1, OL: 1, LI: 1, BR: 1, P: 1, DIV: 1 };
+
+  function sanitizeNode(node, out) {
+    if (node.nodeType === 3) {
+      /* Replace contenteditable NBSP (\u00A0) with regular space so innerHTML never emits &nbsp; spam */
+      var txt = (node.nodeValue || '').replace(/\u00A0/g, ' ');
+      if (txt) out.appendChild(document.createTextNode(txt));
+      return;
+    }
+    if (node.nodeType !== 1) return;
+    var tag = node.tagName.toUpperCase();
+    if (ALLOWED_TAGS[tag]) {
+      var mapped = tag === 'STRONG' ? 'b' : (tag === 'EM' ? 'i' : ((tag === 'STRIKE' || tag === 'DEL') ? 's' : tag.toLowerCase()));
+      var clean = document.createElement(mapped);
+      for (var i = 0; i < node.childNodes.length; i++) sanitizeNode(node.childNodes[i], clean);
+      out.appendChild(clean);
+    } else {
+      for (var j = 0; j < node.childNodes.length; j++) sanitizeNode(node.childNodes[j], out);
+    }
+  }
+
+  /* Idempotent DOM-based HTML sanitizer: zero double-escaping of &amp;/&nbsp;, auto-heals legacy chains */
+  function sanitizeNoteHtml(raw) {
+    if (!raw) return '';
+    var src = String(raw);
+    /* Auto-heal any double-escaped entity chains from older versions (&amp;amp;nbsp; -> &nbsp;) */
+    src = src.replace(/&amp;(?:amp;)*(nbsp|amp|lt|gt|quot);/gi, '&$1;');
+    /* Convert literal newlines in legacy plain-text notes only when no HTML tags exist */
+    if (src.indexOf('<') === -1 && src.indexOf('\n') !== -1) {
+      src = src.replace(/\r?\n/g, '<br>');
+    }
+    var tmp = document.createElement('div');
+    tmp.innerHTML = src;
+    var clean = document.createElement('div');
+    for (var i = 0; i < tmp.childNodes.length; i++) sanitizeNode(tmp.childNodes[i], clean);
+    return clean.innerHTML;
+  }
+
+  function noteToPlainText(raw) {
+    if (!raw) return '';
+    var tmp = document.createElement('div');
+    tmp.innerHTML = sanitizeNoteHtml(raw)
+      .replace(/<br\s*\/?>/gi, ' · ')
+      .replace(/<\/(li|p|div)>/gi, ' · ')
+      .replace(/<li[^>]*>/gi, ' · ');
+    return (tmp.textContent || tmp.innerText || '')
+      .replace(/\u00A0/g, ' ')
+      .replace(/\s*·\s*(?:·\s*)+/g, ' · ')
+      .replace(/^\s*·\s*|\s*·\s*$/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  var ICON_LIST = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="9" y1="6" x2="20" y2="6"/><line x1="9" y1="12" x2="20" y2="12"/><line x1="9" y1="18" x2="20" y2="18"/><circle cx="4.5" cy="6" r="1.2" fill="currentColor" stroke="none"/><circle cx="4.5" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="4.5" cy="18" r="1.2" fill="currentColor" stroke="none"/></svg>';
+  var ICON_OL = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="10" y1="6" x2="20" y2="6"/><line x1="10" y1="12" x2="20" y2="12"/><line x1="10" y1="18" x2="20" y2="18"/><path d="M4 6h1v4" stroke-width="1.7"/><path d="M4 10h2" stroke-width="1.7"/><path d="M4 14h2l-2 3h2" stroke-width="1.7"/></svg>';
+
+  function formatNoteStatus(plain, isSaving) {
+    var len = plain.length;
+    var stateTxt = len ? (isSaving ? 'Saving…' : 'Saved') : 'Auto-saves';
+    if (len >= 1000) return len.toLocaleString() + ' / ' + MAX_NOTE_CHARS.toLocaleString() + ' · ' + stateTxt;
+    return stateTxt;
+  }
+
+  function renderRichNoteHtml(id, placeholder, rawVal) {
+    var htmlVal = sanitizeNoteHtml(rawVal);
+    var plain = noteToPlainText(rawVal);
+    return (
+      '<div class="note-card">' +
+        '<div class="note-tb" role="toolbar" aria-label="Note formatting">' +
+          '<button type="button" class="fmt-btn" data-cmd="bold" aria-label="Bold" title="Bold"><b>B</b></button>' +
+          '<button type="button" class="fmt-btn" data-cmd="italic" aria-label="Italic" title="Italic"><i>I</i></button>' +
+          '<button type="button" class="fmt-btn" data-cmd="strikeThrough" aria-label="Strikethrough" title="Strikethrough"><s>S</s></button>' +
+          '<button type="button" class="fmt-btn" data-cmd="insertUnorderedList" aria-label="Bullet list" title="Bullet list">' + ICON_LIST + '</button>' +
+          '<button type="button" class="fmt-btn" data-cmd="insertOrderedList" aria-label="Numbered list" title="Numbered list">' + ICON_OL + '</button>' +
+          '<span class="note-stat' + (plain.length >= 9000 ? ' warn' : '') + '" id="' + id + '-st" aria-live="polite">' + formatNoteStatus(plain, false) + '</span>' +
+        '</div>' +
+        '<div class="note-ed" id="' + id + '" contenteditable="true" role="textbox" aria-multiline="true" data-ph="' + escapeHtml(placeholder) + '">' + htmlVal + '</div>' +
+      '</div>'
+    );
+  }
+
+  function placeCaretInside(el) {
+    var sel = window.getSelection();
+    if (!sel) return;
+    var range = document.createRange();
+    range.selectNodeContents(el);
+    range.collapse(false);
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }
+
+  function bindRichNote(editorEl, statusEl, onChange, onBlur, isFocusMode, getTitle, getRawHtml) {
+    if (!editorEl) return;
+    var saveFeedbackTimer = 0;
+    var card = editorEl.closest('.note-card');
+
+    if (!isFocusMode && card) {
+      editorEl.setAttribute('contenteditable', 'false');
+      editorEl.setAttribute('tabindex', '0');
+      var launchFocus = function (initialCmd) {
+        var title = typeof getTitle === 'function' ? getTitle() : 'Week Notes';
+        openFocusNote({
+          editorEl: editorEl,
+          statusEl: statusEl,
+          title: title,
+          getRawHtml: getRawHtml,
+          onChange: onChange,
+          onBlur: onBlur,
+          initialCmd: initialCmd || ''
+        });
+      };
+      editorEl.addEventListener('click', function () { launchFocus(''); });
+      editorEl.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); launchFocus(''); }
+      });
+      card.addEventListener('click', function (e) {
+        var btn = e.target.closest('.fmt-btn');
+        if (!btn) return;
+        e.preventDefault();
+        launchFocus(btn.dataset.cmd);
+      });
+      return;
+    }
+
+    function syncCmdState() {
+      if (!card) return;
+      var sel = window.getSelection();
+      var inEditor = sel && sel.rangeCount > 0 && editorEl.contains(sel.anchorNode);
+      card.querySelectorAll('.fmt-btn').forEach(function (b) {
+        var active = false;
+        if (inEditor) {
+          try { active = document.queryCommandState(b.dataset.cmd); } catch (e) {}
+          if ((b.dataset.cmd === 'insertUnorderedList' || b.dataset.cmd === 'insertOrderedList') && !active) {
+            var n = sel.anchorNode;
+            var el = n && n.nodeType === 1 ? n : (n && n.parentElement);
+            var listTag = b.dataset.cmd === 'insertUnorderedList' ? 'ul' : 'ol';
+            if (el && el.closest(listTag)) active = true;
+          }
+        }
+        b.classList.toggle('on', active);
+        b.setAttribute('aria-pressed', String(active));
+      });
+    }
+
+    if (card) {
+      card.addEventListener('mousedown', function (e) {
+        if (e.target.closest('.fmt-btn')) e.preventDefault();
+      });
+      card.addEventListener('click', function (e) {
+        var btn = e.target.closest('.fmt-btn');
+        if (!btn) return;
+        e.preventDefault();
+        var cmd = btn.dataset.cmd;
+        editorEl.focus();
+        var sel = window.getSelection();
+        if (!sel || !sel.rangeCount || !editorEl.contains(sel.anchorNode)) {
+          placeCaretInside(editorEl);
+        }
+
+        if (cmd === 'insertUnorderedList' || cmd === 'insertOrderedList') {
+          var tag = cmd === 'insertUnorderedList' ? 'ul' : 'ol';
+          var plainNow = noteToPlainText(editorEl.innerHTML);
+          var existingList = editorEl.querySelector(tag);
+          if (!plainNow && !existingList) {
+            editorEl.innerHTML = '<' + tag + '><li><br></li></' + tag + '>';
+            var firstLi = editorEl.querySelector('li');
+            if (firstLi) placeCaretInside(firstLi);
+          } else if (!plainNow && existingList) {
+            editorEl.innerHTML = '';
+            placeCaretInside(editorEl);
+          } else {
+            try { document.execCommand(cmd, false, null); } catch (err) {}
+            if (!editorEl.querySelector(tag) && !plainNow) {
+              editorEl.innerHTML = '<' + tag + '><li><br></li></' + tag + '>';
+              var li2 = editorEl.querySelector('li');
+              if (li2) placeCaretInside(li2);
+            }
+          }
+          syncCmdState();
+          return;
+        }
+
+        try { document.execCommand(cmd, false, null); } catch (err) {}
+        syncCmdState();
+        if (noteToPlainText(editorEl.innerHTML)) {
+          editorEl.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+      });
+    }
+
+    /* Plain-text paste sanitizer + safe 10,000-char limit so giant web pastes never bloat or crash */
+    editorEl.addEventListener('paste', function (e) {
+      var clip = e.clipboardData || window.clipboardData;
+      if (!clip) return;
+      e.preventDefault();
+      var raw = clip.getData('text/plain') || '';
+      var curLen = noteToPlainText(editorEl.innerHTML).length;
+      var room = Math.max(0, MAX_NOTE_CHARS - curLen);
+      if (raw.length > room) {
+        raw = raw.slice(0, room);
+        showToast('Note limit is ' + MAX_NOTE_CHARS.toLocaleString() + ' characters per week.');
+      }
+      if (raw) {
+        try { document.execCommand('insertText', false, raw); }
+        catch (err) { editorEl.textContent += raw; }
+      }
+    });
+
+    editorEl.addEventListener('input', function () {
+      var hasList = !!editorEl.querySelector('ul, ol');
+      var plain = noteToPlainText(editorEl.innerHTML);
+      if (plain.length > MAX_NOTE_CHARS) {
+        editorEl.textContent = plain.slice(0, MAX_NOTE_CHARS);
+        placeCaretInside(editorEl);
+        plain = noteToPlainText(editorEl.innerHTML);
+        showToast('Note limit is ' + MAX_NOTE_CHARS.toLocaleString() + ' characters per week.');
+      }
+      var clean = plain ? sanitizeNoteHtml(editorEl.innerHTML) : '';
+      if (!plain && !hasList && editorEl.innerHTML) editorEl.innerHTML = '';
+      if (statusEl) {
+        statusEl.textContent = formatNoteStatus(plain, true);
+        statusEl.classList.toggle('warn', plain.length >= 9000);
+      }
+      onChange(clean);
+      clearTimeout(saveFeedbackTimer);
+      saveFeedbackTimer = setTimeout(function () {
+        if (statusEl) statusEl.textContent = formatNoteStatus(plain, false);
+      }, 420);
+      syncCmdState();
+    });
+
+    editorEl.addEventListener('keyup', syncCmdState);
+    editorEl.addEventListener('mouseup', syncCmdState);
+    editorEl.addEventListener('focus', syncCmdState);
+    editorEl.addEventListener('blur', function () {
+      clearTimeout(saveFeedbackTimer);
+      var plain = noteToPlainText(editorEl.innerHTML);
+      if (!plain) editorEl.innerHTML = '';
+      if (statusEl) { statusEl.textContent = formatNoteStatus(plain, false); statusEl.classList.toggle('warn', plain.length >= 9000); }
+      if (card) {
+        card.querySelectorAll('.fmt-btn').forEach(function (b) {
+          b.classList.remove('on');
+          b.setAttribute('aria-pressed', 'false');
+        });
+      }
+      if (onBlur) onBlur();
+    });
+  }
+
+  var activeFocusNote = null;
+
+  function openFocusNote(opts) {
+    if (activeFocusNote) return;
+    var srcEditor = opts.editorEl;
+    var srcStatus = opts.statusEl;
+    var titleText = opts.title || 'Week Notes';
+    var placeholder = srcEditor.getAttribute('data-ph') || 'Write your notes…';
+    var initialHtml = sanitizeNoteHtml(typeof opts.getRawHtml === 'function' ? opts.getRawHtml() : srcEditor.innerHTML);
+
+    var ov = document.createElement('div');
+    ov.className = 'nf-ov';
+    ov.innerHTML =
+      '<div class="nf-card" role="dialog" aria-modal="true" aria-label="' + escapeHtml(titleText) + '">' +
+        '<div class="nf-head">' +
+          '<span class="nf-title">' + escapeHtml(titleText) + '</span>' +
+          '<button type="button" class="nf-done" id="nf-done">Done</button>' +
+        '</div>' +
+        renderRichNoteHtml('nf-ed', placeholder, initialHtml) +
+      '</div>';
+
+    document.body.appendChild(ov);
+    activeFocusNote = ov;
+    var cardEl = ov.querySelector('.nf-card');
+    var nfEd = ov.querySelector('#nf-ed');
+    var nfSt = ov.querySelector('#nf-ed-st');
+
+    function syncBack(val) {
+      var clean = val ? sanitizeNoteHtml(val) : '';
+      srcEditor.innerHTML = clean;
+      var plain = noteToPlainText(clean);
+      if (srcStatus) {
+        srcStatus.textContent = formatNoteStatus(plain, false);
+        srcStatus.classList.toggle('warn', plain.length >= 9000);
+      }
+      if (opts.onChange) opts.onChange(clean);
+    }
+
+    bindRichNote(nfEd, nfSt, syncBack, null, true);
+
+    var closing = false;
+    var focusTimer = 0;
+    function closeFocus() {
+      if (closing) return;
+      closing = true;
+      clearTimeout(focusTimer);
+      activeFocusNote = null;
+      document.removeEventListener('keydown', onFocusKey, true);
+      syncBack(nfEd.innerHTML);
+      store.saveNow();
+      if (opts.onBlur) opts.onBlur();
+      if (gestures.prefersReducedMotion()) {
+        ov.remove();
+        return;
+      }
+      ov.classList.add('closing');
+      ov.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, easing: EASE, fill: 'forwards' }).onfinish = function () {
+        ov.remove();
+      };
+      cardEl.animate(
+        [{ opacity: 1, transform: 'translateY(0) scale(1)' }, { opacity: 0, transform: 'translateY(14px) scale(.97)' }],
+        { duration: 200, easing: EASE, fill: 'forwards' }
+      );
+    }
+
+    function onFocusKey(e) {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        e.preventDefault();
+        closeFocus();
+      }
+    }
+
+    ov.addEventListener('click', function (e) {
+      if (e.target === ov || e.target.closest('#nf-done')) closeFocus();
+    });
+    document.addEventListener('keydown', onFocusKey, true);
+
+    if (!gestures.prefersReducedMotion()) {
+      ov.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: EASE });
+      cardEl.animate(
+        [{ opacity: 0, transform: 'translateY(16px) scale(.97)' }, { opacity: 1, transform: 'translateY(0) scale(1)' }],
+        { duration: 260, easing: EASE }
+      );
+    }
+
+    focusTimer = setTimeout(function () {
+      if (closing || !ov.isConnected) return;
+      nfEd.focus();
+      placeCaretInside(nfEd);
+      if (opts.initialCmd) {
+        var cmdBtn = ov.querySelector('.fmt-btn[data-cmd="' + opts.initialCmd + '"]');
+        if (cmdBtn) cmdBtn.click();
+      }
+    }, 60);
+  }
+
+  WC.richNote = {
+    sanitize: sanitizeNoteHtml,
+    toPlainText: noteToPlainText,
+    renderHtml: renderRichNoteHtml,
+    bind: bindRichNote,
+    openFocus: openFocusNote
+  };
+
 
   function showToast(message, durationMs) {
     if (!toastEl) return;
@@ -74,17 +445,72 @@
     return colors.weekColor(ms, isDark, S.hemi);
   }
 
-  function weekAriaLabel(key) {
-    var parts = key.split('-');
-    var start = weekStartMs(+parts[0], +parts[1]);
-    var season = dates.seasonInfo(start + 3 * dates.DAY_MS, S.hemi);
+  function lunarDotHtml(ms) {
+    if (!S.lunar || !lunar) return '';
+    var info = lunar.dayInfo(ms);
+    if (!info.event) return '';
+    var title = info.isFull ? 'Purnima (Full Moon)' : 'Amavasya (New Moon)';
+    return '<i class="lun-dot ' + info.event + '" title="' + title + '" aria-hidden="true"></i>';
+  }
+
+  function formatWeekAria(w, start, seasonName, rating, hasNote) {
     return (
-      'Week ' + parts[1] + ', ' +
+      'Week ' + w + ', ' +
       dates.formatShortDate(start) + ' to ' + dates.formatShortDate(start + 6 * dates.DAY_MS) + ', ' +
-      season.name +
-      (S.rate[key] ? ', rated ' + RATING_NAMES[S.rate[key]] : '') +
-      (S.notes[key] ? ', has notes' : '')
+      seasonName +
+      (rating ? ', rated ' + RATING_NAMES[rating] : '') +
+      (hasNote ? ', has notes' : '')
     );
+  }
+
+  var RITU_SUB = {
+    Shishira: 'Winter',
+    Vasanta: 'Spring',
+    Grishma: 'Summer',
+    Varsha: 'Monsoon',
+    Sharad: 'Autumn',
+    Hemanta: 'Pre-winter'
+  };
+
+  function moonSvg(kind) {
+    if (kind === 'full') {
+      return '<svg class="moon-ico full" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/></svg>';
+    }
+    if (kind === 'new') {
+      return '<svg class="moon-ico new" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/></svg>';
+    }
+    var flip = kind === 'waning' ? ' transform="scale(-1,1) translate(-24,0)"' : '';
+    return '<svg class="moon-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path' + flip + ' d="M20.5 13.5A8.5 8.5 0 1 1 10.5 3.5a6.8 6.8 0 0 0 10 10z"/></svg>';
+  }
+
+  function renderRhythmTiles(opts) {
+    var col = opts.color;
+    var seasonName = opts.seasonName;
+    var seaBadge = opts.seasonBadge || RITU_SUB[seasonName] || '';
+    var seaTile =
+      '<div class="rt-tile">' +
+        '<div class="rt-head">' +
+          '<div class="rt-lbl"><i class="rt-dot" style="background:' + col + '"></i><span>Season</span></div>' +
+          (seaBadge ? '<span class="rt-badge">' + escapeHtml(seaBadge) + '</span>' : '') +
+        '</div>' +
+        '<div class="rt-val">' + escapeHtml(seasonName) + '</div>' +
+        '<div class="rt-sub">' + escapeHtml(opts.seasonSub) + '</div>' +
+      '</div>';
+
+    var moonTile = '';
+    if (S.lunar && lunar && opts.moonMain) {
+      var mBadge = opts.moonBadge || '';
+      moonTile =
+        '<div class="rt-tile">' +
+          '<div class="rt-head">' +
+            '<div class="rt-lbl">' + moonSvg(opts.moonKind) + '<span>Moon</span></div>' +
+            (mBadge ? '<span class="rt-badge rt-tithi">' + escapeHtml(mBadge) + '</span>' : '') +
+          '</div>' +
+          '<div class="rt-val">' + escapeHtml(opts.moonMain) + '</div>' +
+          '<div class="rt-sub">' + escapeHtml(opts.moonSub) + '</div>' +
+        '</div>';
+    }
+    return '<div class="wk-rhythm-grid' + (moonTile ? '' : ' single') + '">' + seaTile + moonTile + '</div>';
   }
 
   function renderDayCards(year, weekNum) {
@@ -93,63 +519,105 @@
     for (var i = 0; i < 7; i++) {
       var ms = start + i * dates.DAY_MS;
       var cls = ms < todayMs ? 'p' : (ms === todayMs ? 't' : '');
-      html += '<div class="d ' + cls + '">' + dates.weekdayShort(ms) + '<i>' + dates.dayOfMonth(ms) + '</i></div>';
+      html +=
+        '<div class="d ' + cls + '">' +
+        lunarDotHtml(ms) +
+        dates.weekdayShort(ms) + '<i>' + dates.dayOfMonth(ms) + '</i></div>';
     }
     return html;
   }
 
-  /* ---------- Theme ---------- */
+  /* ---------- Theme & Unified State Transitions ---------- */
   function applyTheme() {
     isDark = S.theme === 'auto' ? darkQuery.matches : S.theme === 'dark';
     document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
     var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.content = isDark ? '#0b0f17' : '#f4f5f8';
+    if (meta) meta.content = isDark ? '#121210' : '#f7f5f0';
+  }
+
+  function applyStateTransition(opts) {
+    var structure = !!(opts && opts.structure);
+    var appearance = !!(opts && opts.appearance);
+    if (appearance) {
+      colors.clearCache();
+      applyTheme();
+    }
+    if (structure) viewYear = null;
+    renderAll(structure);
   }
 
   function onColorSchemeChange() {
     if (S.theme === 'auto') {
-      applyTheme();
-      colors.clearCache();
-      renderAll(false);
+      applyStateTransition({ appearance: true, structure: false });
     }
   }
 
   if (darkQuery.addEventListener) darkQuery.addEventListener('change', onColorSchemeChange);
   else if (darkQuery.addListener) darkQuery.addListener(onColorSchemeChange);
 
-  /* ---------- Surgical sync after a note or rating edit ---------- */
+  /* ---------- Surgical Sync After Note/Rating Edits ---------- */
+  function syncHomeRating() {
+    var seg = document.getElementById('hr');
+    if (!seg) return;
+    var val = S.rate[currentKey] || 0;
+    seg.querySelectorAll('button').forEach(function (btn) {
+      var on = +btn.dataset.r === val;
+      btn.className = on ? 'on' : '';
+      btn.setAttribute('aria-pressed', String(on));
+    });
+  }
+
   function syncWeek(key) {
     var parts = key.split('-');
+    var y = +parts[0];
+    var w = +parts[1];
     var rating = S.rate[key];
     var row = ui.list && ui.list.querySelector('.row[data-k="' + key + '"]');
     if (row) {
       row.classList.remove('r1', 'r2', 'r3');
       if (rating) row.classList.add('r' + rating);
       row.querySelector('.wn').classList.toggle('n', !!S.notes[key]);
-      row.setAttribute('aria-label', weekAriaLabel(key));
+      var start = weekStartMs(y, w);
+      var seasonName = dates.seasonInfo(start + 3 * dates.DAY_MS, S.hemi).name;
+      row.setAttribute('aria-label', formatWeekAria(w, start, seasonName, rating, !!S.notes[key]));
     }
-    var bar = +parts[0] === viewYear && ui.strip && ui.strip.querySelector('i[data-n="' + parts[1] + '"]');
+    var bar = y === viewYear && ui.strip && ui.strip.children[w - 1];
     if (bar) {
       bar.classList.remove('r1', 'r2', 'r3');
       if (rating && !bar.classList.contains('c')) bar.classList.add('r' + rating);
     }
-    var homeNote = document.getElementById('hn');
-    if (homeNote && key === currentKey && document.activeElement !== homeNote) {
-      homeNote.value = S.notes[key] || '';
+    if (key === currentKey) {
+      syncHomeRating();
+      var homeNote = document.getElementById('hn');
+      if (homeNote && document.activeElement !== homeNote) {
+        homeNote.innerHTML = sanitizeNoteHtml(S.notes[key] || '');
+        var homeSt = document.getElementById('hn-st');
+        if (homeSt) homeSt.textContent = noteToPlainText(S.notes[key] || '') ? 'Saved' : 'Auto-saves';
+      }
     }
   }
 
   function setNote(key, value) {
-    if (value.trim()) S.notes[key] = value;
+    if (noteToPlainText(value)) S.notes[key] = sanitizeNoteHtml(value);
     else delete S.notes[key];
     store.save();
     syncWeek(key);
   }
 
+  function toggleRating(key, val) {
+    if (S.rate[key] === val) delete S.rate[key];
+    else S.rate[key] = val;
+    store.saveNow();
+    gestures.haptic();
+    syncWeek(key);
+  }
+
   /* ---------- Pager & Tabs ---------- */
-  function setPagerX(x) {
+  function setPagerX(x, settled) {
     pagerX = x;
-    if (ui.track) ui.track.style.transform = 'translate3d(' + x + 'px,0,0)';
+    if (ui.track) {
+      ui.track.style.transform = (settled && x === 0) ? '' : 'translate3d(' + x + 'px,0,0)';
+    }
     if (ui.tabs) {
       var progress = Math.min(1, Math.max(0, -x / pagerWidth));
       ui.tabs.style.setProperty('--p', progress.toFixed(4));
@@ -171,6 +639,7 @@
   }
 
   function switchTab(targetIndex) {
+    closePeek();
     cancelAnimationFrame(pagerFrame);
     if (targetIndex !== activeTab) gestures.haptic();
     activeTab = targetIndex;
@@ -181,20 +650,23 @@
     var dur = gestures.prefersReducedMotion() ? 1 : DUR_LONG;
     (function step(now) {
       var k = Math.min(1, Math.max(0, now - startTime) / dur);
-      setPagerX(from + (to - from) * (1 - Math.pow(1 - k, 5)));
-      if (k < 1) pagerFrame = requestAnimationFrame(step);
+      var done = k >= 1;
+      setPagerX(done ? to : from + (to - from) * (1 - Math.pow(1 - k, 5)), done);
+      if (!done) pagerFrame = requestAnimationFrame(step);
     })(startTime);
   }
 
-  /* ---------- Shell & Targeted Rendering ---------- */
+  /* ---------- Shell & Live Scroll Tracking ---------- */
   function mountShell() {
     appEl.innerHTML =
       '<div class="app">' +
         '<div class="top">' +
+          '<span class="top-sp" aria-hidden="true"></span>' +
           '<span class="brand">Week Calendar</span>' +
           '<button class="ico" data-a="set" aria-label="Settings">' +
-            '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">' +
-              '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>' +
+            '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
+              '<circle cx="12" cy="12" r="3"/>' +
+              '<path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>' +
             '</svg>' +
           '</button>' +
         '</div>' +
@@ -208,17 +680,34 @@
             '<section class="pane pl" id="p0" role="tabpanel" aria-labelledby="t0">' +
               '<div class="lh">' +
                 '<div class="yr">' +
-                  '<button data-a="py" aria-label="Previous year">‹</button>' +
+                  '<button id="pyBtn" data-a="py" aria-label="Previous year"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>' +
                   '<span id="yrLabel"></span>' +
-                  '<button data-a="ny" aria-label="Next year">›</button>' +
+                  '<button id="nyBtn" data-a="ny" aria-label="Next year"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></button>' +
                 '</div>' +
                 '<button class="today" id="ty" data-a="ty">This week</button>' +
               '</div>' +
               '<div class="cal">' +
+                '<div class="cal-meta">' +
+                  '<div class="cal-mo"><i id="moDot"></i><b id="moName"></b><span id="moSea"></span></div>' +
+                  '<div class="cal-leg" id="calLeg"><span><i class="full"></i>Purnima</span><span><i class="new"></i>Amavasya</span></div>' +
+                '</div>' +
                 '<div class="wh" id="wh"></div>' +
                 '<div id="list"></div>' +
+                '<div class="peek-card" id="peekCard" role="region" aria-label="Week quick peek" aria-hidden="true"></div>' +
               '</div>' +
-              '<div class="strip" id="st" aria-hidden="true"></div>' +
+              '<div class="strip-wrap">' +
+                '<div class="scrub-tip" id="scrubTip" aria-hidden="true"><i id="stDot"></i><b id="stWk"></b><span id="stMeta"></span></div>' +
+                '<div class="strip-track" id="stTrack">' +
+                  '<div class="strip-row">' +
+                    '<span class="strip-cue" aria-hidden="true"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></span>' +
+                    '<div class="strip" id="st" aria-hidden="true"></div>' +
+                    '<span class="strip-cue" aria-hidden="true"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></span>' +
+                  '</div>' +
+                  '<div class="strip-scale" aria-hidden="true">' +
+                    '<span>Jan</span><span>Apr</span><span>Jul</span><span>Oct</span><span>Dec</span>' +
+                  '</div>' +
+                '</div>' +
+              '</div>' +
             '</section>' +
             '<section class="pane" id="p1" role="tabpanel" aria-labelledby="t1"></section>' +
           '</div>' +
@@ -232,17 +721,110 @@
     ui.p1 = document.getElementById('p1');
     ui.pager = document.getElementById('pg');
     ui.track = document.getElementById('trk');
+    ui.pyBtn = document.getElementById('pyBtn');
+    ui.nyBtn = document.getElementById('nyBtn');
     ui.yrLabel = document.getElementById('yrLabel');
+    ui.moDot = document.getElementById('moDot');
+    ui.moName = document.getElementById('moName');
+    ui.moSea = document.getElementById('moSea');
+    ui.calLeg = document.getElementById('calLeg');
     ui.todayBtn = document.getElementById('ty');
     ui.weekHeader = document.getElementById('wh');
+    ui.cal = ui.p0.querySelector('.cal');
     ui.list = document.getElementById('list');
+    ui.peekCard = document.getElementById('peekCard');
     ui.strip = document.getElementById('st');
+    ui.stripTrack = document.getElementById('stTrack');
+    ui.scrubTip = document.getElementById('scrubTip');
+    ui.stDot = document.getElementById('stDot');
+    ui.stWk = document.getElementById('stWk');
+    ui.stMeta = document.getElementById('stMeta');
 
-    ui.list.addEventListener('scroll', updateTodayButton, { passive: true });
+    ui.list.addEventListener('scroll', onListScroll, { passive: true });
     pagerWidth = ui.pager.clientWidth || 1;
-    setPagerX(-activeTab * pagerWidth);
+    setPagerX(-activeTab * pagerWidth, true);
     renderedTab = -1;
     syncTabs();
+  }
+
+  function getRowEl(idx) {
+    /* First child of #list is #hlTag; week rows start at index 1 */
+    return ui.list ? ui.list.children[idx + 1] : null;
+  }
+
+  function cacheRowGeometry() {
+    ui.curRow = ui.list.querySelector('.cur');
+    curRowCenter = ui.curRow ? gestures.centerTop(ui.curRow, ui.list) : null;
+    for (var i = 0; i < rowMeta.length; i++) {
+      var el = getRowEl(i);
+      if (el) {
+        rowMeta[i].top = el.offsetTop + el.offsetHeight * 0.5;
+        rowMeta[i].rowTop = el.offsetTop;
+        rowMeta[i].rowHeight = el.offsetHeight;
+      }
+    }
+  }
+
+  function paintMonthBar(idx) {
+    var m = rowMeta[idx];
+    if (!m || idx === lastScrollIdx) return;
+    lastScrollIdx = idx;
+    if (ui.moDot) ui.moDot.style.background = m.color;
+    if (ui.moName) ui.moName.textContent = m.monthLong;
+    if (ui.moSea) ui.moSea.textContent = '· ' + m.season;
+  }
+
+  function updateScrollMonth() {
+    if (!rowMeta.length || !ui.list) return;
+    var targetY = ui.list.scrollTop + ui.list.clientHeight * 0.36;
+    var lo = 0;
+    var hi = rowMeta.length - 1;
+    while (lo < hi) {
+      var mid = (lo + hi) >> 1;
+      if (rowMeta[mid].top < targetY) lo = mid + 1;
+      else hi = mid;
+    }
+    paintMonthBar(lo);
+  }
+
+  function updateTodayButton() {
+    if (!ui.todayBtn) return;
+    var isAt = curRowCenter !== null && Math.abs(curRowCenter - ui.list.scrollTop) < 30;
+    if (isAt !== todayBtnAt) {
+      todayBtnAt = isAt;
+      ui.todayBtn.classList.toggle('at', isAt);
+    }
+  }
+
+  function onListScroll() {
+    updateTodayButton();
+    if (peekState) closePeek();
+    if (scrubIndex < 0) updateScrollMonth();
+  }
+
+  function positionScrubHud(idx, rect) {
+    var m = rowMeta[idx];
+    if (!m || !ui.scrubTip) return;
+
+    /* 1. Single smooth floating tooltip above scrubber (zero edge jump, rounded rect) */
+    ui.stDot.style.background = m.color;
+    ui.stWk.textContent = 'W' + m.week;
+    ui.stMeta.textContent = m.monthShort + ' · ' + m.season;
+    ui.scrubTip.classList.add('on');
+
+    var count = rowMeta.length || 1;
+    var tipW = ui.scrubTip.offsetWidth || 120;
+    var rawCenter = ((idx + 0.5) / count) * rect.width;
+    var clampedX = Math.max(0, Math.min(rect.width - tipW, rawCenter - tipW / 2));
+    ui.scrubTip.style.transform = 'translate3d(' + clampedX.toFixed(1) + 'px, 0, 0)';
+
+    /* 2. Floating Month + Season tag anchored right above Monday of the highlighted week */
+    if (ui.hlTag) {
+      ui.hlTag.innerHTML = '<i style="background:' + m.color + '"></i>' + escapeHtml(m.monthLong + ' · ' + m.season);
+      var tagY = m.rowTop >= 40 ? (m.rowTop - 36) : (m.rowTop + m.rowHeight + 10);
+      ui.hlTag.style.transform = 'translate3d(0, ' + tagY + 'px, 0)';
+      ui.hlTag.classList.add('on');
+    }
   }
 
   function renderYearGrid(centerCurrent) {
@@ -250,6 +832,7 @@
     var curYear = curTuple[0];
     var curWeek = curTuple[1];
     if (viewYear === null) viewYear = curYear;
+    viewYear = dates.clampYear(viewYear);
 
     var prevScroll = ui.list.scrollTop;
     var totalWeeks = dates.weeksInYear(viewYear, S.mode, S.start);
@@ -258,18 +841,22 @@
     var todayDow = new Date(todayMs).getUTCDay();
 
     ui.yrLabel.textContent = String(viewYear);
+    ui.pyBtn.disabled = viewYear <= dates.MIN_YEAR;
+    ui.nyBtn.disabled = viewYear >= dates.MAX_YEAR;
+    if (ui.calLeg) ui.calLeg.hidden = !S.lunar;
 
-    var headerHtml = '<span></span>';
+    var headerDays = '';
     for (var z = 0; z < 7; z++) {
       var dayMs = baseStart + z * dates.DAY_MS;
       var isTodayCol = isCurrentYear && new Date(dayMs).getUTCDay() === todayDow;
-      headerHtml += '<span' + (isTodayCol ? ' class="t"' : '') + '>' + dates.weekdayShort(dayMs) + '</span>';
+      headerDays += '<span' + (isTodayCol ? ' class="t"' : '') + '>' + dates.weekdayShort(dayMs) + '</span>';
     }
-    ui.weekHeader.innerHTML = headerHtml;
+    ui.weekHeader.innerHTML = '<span class="wh-wk">WK</span><div class="wh-days">' + headerDays + '</div>';
 
-    var rowsHtml = '';
+    var rowsHtml = '<div class="hl-tag" id="hlTag" aria-hidden="true"></div>';
     var barsHtml = '';
     var seasonColors = [];
+    rowMeta = [];
 
     for (var w = 1; w <= totalWeeks; w++) {
       var start = baseStart + (w - 1) * dates.WEEK_MS;
@@ -280,8 +867,19 @@
         : (viewYear < curYear ? 'past' : '');
       var col = weekColorFor(mid);
       var rating = S.rate[key];
+      var hasNote = !!S.notes[key];
       var seasonName = dates.seasonInfo(mid, S.hemi).name;
       seasonColors.push(col.solid);
+      rowMeta.push({
+        week: w,
+        top: 0,
+        rowTop: 0,
+        rowHeight: 48,
+        monthShort: dates.formatMonthShort(mid),
+        monthLong: dates.formatMonthLong(mid),
+        season: seasonName,
+        color: col.solid
+      });
 
       var cellsHtml = '';
       for (var q = 0; q < 7; q++) {
@@ -290,42 +888,42 @@
         var isFirst = dom === 1;
         cellsHtml +=
           '<span class="c' + (ms < todayMs ? ' p' : (ms === todayMs ? ' t' : '')) + (isFirst ? ' m' : '') + '">' +
+          lunarDotHtml(ms) +
           (isFirst ? '<small>' + dates.formatMonthShort(ms) + '</small>' : '') +
           dom +
           '</span>';
       }
 
-      var label =
-        'Week ' + w + ', ' +
-        dates.formatShortDate(start) + ' to ' + dates.formatShortDate(start + 6 * dates.DAY_MS) + ', ' +
-        seasonName +
-        (rating ? ', rated ' + RATING_NAMES[rating] : '') +
-        (S.notes[key] ? ', has notes' : '');
+      var label = formatWeekAria(w, start, seasonName, rating, hasNote);
 
       rowsHtml +=
         '<button class="row ' + stateClass + (rating ? ' r' + rating : '') + '" ' +
         'style="--s:' + col.solid + ';--st:' + col.text + '" ' +
         'aria-label="' + escapeHtml(label) + '" data-k="' + key + '" data-y="' + viewYear + '" data-w="' + w + '">' +
-        '<span class="wn' + (S.notes[key] ? ' n' : '') + '">' + w + '</span>' +
-        cellsHtml +
+        '<span class="wn' + (hasNote ? ' n' : '') + '">' + w + '</span>' +
+        '<span class="wk-strip">' + cellsHtml + '</span>' +
         '</button>';
 
       var barState = stateClass === 'past' ? 'p' : (stateClass === 'cur' ? 'c' : '');
       barsHtml +=
-        '<i data-n="' + w + '" data-t="W' + w + ' · ' + dates.formatShortDate(start) + ' · ' + seasonName + '" ' +
-        'style="--s:' + col.solid + '" class="' + barState + (rating && barState !== 'c' ? ' r' + rating : '') + '"></i>';
+        '<i data-n="' + w + '" style="--s:' + col.solid + '" class="' + barState + (rating && barState !== 'c' ? ' r' + rating : '') + '"></i>';
     }
 
+    highlightedIndex = -1;
+    lastScrollIdx = -1;
     ui.list.innerHTML = rowsHtml;
+    ui.hlTag = document.getElementById('hlTag');
     ui.strip.innerHTML = barsHtml;
+    cacheRowGeometry();
 
-    var curRow = ui.list.querySelector('.cur');
-    if (centerCurrent && curRow) {
-      gestures.glide(ui.list, gestures.centerTop(curRow, ui.list), 0);
+    if (centerCurrent && curRowCenter !== null) {
+      gestures.glide(ui.list, curRowCenter, 0);
     } else {
       ui.list.scrollTop = centerCurrent ? 0 : prevScroll;
     }
+    todayBtnAt = null;
     updateTodayButton();
+    updateScrollMonth();
 
     return { seasonColors: isCurrentYear ? seasonColors : null };
   }
@@ -337,7 +935,9 @@
     var curWeek = curTuple[1];
     var curStart = dates.weekOneStart(curYear, S.mode, S.start);
     var totalWeeks = dates.weeksInYear(curYear, S.mode, S.start);
-    var pct = Math.min(100, Math.max(1, Math.round(((todayMs - curStart) / dates.DAY_MS + 1) / (totalWeeks * 7) * 100)));
+    var calYear = new Date(todayMs).getUTCFullYear();
+    var dayOfCalYear = dates.dayOfYear(todayMs) + 1;
+    var pct = Math.min(100, Math.max(1, Math.round(dayOfCalYear / dates.daysInYear(calYear) * 100)));
     var season = dates.seasonInfo(todayMs, S.hemi);
     var weeksLeft = totalWeeks - curWeek;
     currentKey = curYear + '-' + curWeek;
@@ -350,47 +950,74 @@
       }
     }
 
+    var colNow = weekColorFor(todayMs);
+    var moonMain = '', moonSub = '', moonKind = 'waxing', moonBadge = '';
+    if (S.lunar && lunar) {
+      var lun = lunar.liveInfo(todayMs);
+      moonKind = lun.kind;
+      moonBadge = 'Tithi ' + lun.pakshaDay + '/15';
+      moonMain = lun.label;
+      moonSub = lun.subText;
+    }
+    var rhythmHtml = renderRhythmTiles({
+      color: colNow.solid,
+      seasonName: season.name,
+      seasonSub: season.daysUntil + 'd left → ' + season.nextEvent,
+      moonKind: moonKind,
+      moonBadge: moonBadge,
+      moonMain: moonMain,
+      moonSub: moonSub
+    });
+
+    var curRate = S.rate[currentKey] || 0;
+
     ui.p1.innerHTML =
-      '<div class="tdy">' +
-        '<span>Today</span>' +
-        '<b>' + dates.formatFullDate(todayMs) + '</b>' +
-        '<em class="sea">' +
-          '<i style="background:' + weekColorFor(todayMs).solid + '"></i>' +
-          '<span><b>' + season.name + '</b> · ' + season.daysUntil + ' day' + (season.daysUntil === 1 ? '' : 's') + ' to the ' + season.nextEvent + '</span>' +
-        '</em>' +
+      '<div class="wk-hero" style="--s:' + colNow.solid + '">' +
+        '<div class="wk-hero-top">' +
+          '<div class="wk-hero-meta">' +
+            '<span class="wk-rel now">Today</span>' +
+            '<b class="wk-dates">' + dates.formatFullDate(todayMs) + '</b>' +
+          '</div>' +
+          '<div class="wk-badge" style="--s:' + colNow.solid + '">' +
+            '<span>Week</span><strong>' + curWeek + '</strong>' +
+          '</div>' +
+        '</div>' +
+        '<div class="days">' + renderDayCards(curYear, curWeek) + '</div>' +
+        rhythmHtml +
       '</div>' +
-      '<div class="big">' + curWeek + '</div>' +
-      '<div class="days">' + renderDayCards(curYear, curWeek) + '</div>' +
-      '<div class="q"><label for="hn">Notes</label></div>' +
-      '<textarea id="hn" placeholder="Type here…">' + escapeHtml(S.notes[currentKey] || '') + '</textarea>' +
-      '<div class="prog" role="progressbar" aria-label="Year progress" aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100">' +
-        '<i style="width:' + pct + '%;background-image:linear-gradient(90deg,' + ribbonColors.join(',') + ');background-size:' + (1e4 / pct).toFixed(2) + '% 100%"></i>' +
+      '<div class="q wk-q-first">How is this week going?</div>' +
+      '<div class="seg" id="hr" role="group" aria-label="Current week rating">' +
+        '<button data-r="1" class="' + (curRate === 1 ? 'on' : '') + '" aria-pressed="' + (curRate === 1) + '">Rough</button>' +
+        '<button data-r="2" class="' + (curRate === 2 ? 'on' : '') + '" aria-pressed="' + (curRate === 2) + '">Okay</button>' +
+        '<button data-r="3" class="' + (curRate === 3 ? 'on' : '') + '" aria-pressed="' + (curRate === 3) + '">Strong</button>' +
       '</div>' +
-      '<div class="cap">' +
-        '<span><b>' + pct + '%</b> done</span>' +
-        '<span><b>' + weeksLeft + '</b> week' + (weeksLeft === 1 ? '' : 's') + ' left</span>' +
+      '<div class="q">Notes</div>' +
+      renderRichNoteHtml('hn', 'What matters most in Week ' + curWeek + '? Capture your focus, small wins, or reflections…', S.notes[currentKey] || '') +
+      '<div class="wk-prog-card">' +
+        '<div class="prog" role="progressbar" aria-label="Year progress" aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100">' +
+          '<i style="width:' + pct + '%;background-image:linear-gradient(90deg,' + ribbonColors.join(',') + ');background-size:' + (1e4 / pct).toFixed(2) + '% 100%"></i>' +
+        '</div>' +
+        '<div class="cap">' +
+          '<span><b>' + pct + '%</b> of ' + calYear + ' · Day ' + dayOfCalYear + ' of ' + dates.daysInYear(calYear) + '</span>' +
+          '<span><b>' + weeksLeft + '</b> week' + (weeksLeft === 1 ? '' : 's') + ' left</span>' +
+        '</div>' +
       '</div>';
 
     ui.p1.scrollTop = prevScroll;
-    var noteInput = document.getElementById('hn');
-    if (noteInput) {
-      noteInput.addEventListener('input', function (e) {
-        setNote(currentKey, e.target.value);
-      });
-    }
+    bindRichNote(
+      document.getElementById('hn'),
+      document.getElementById('hn-st'),
+      function (val) { setNote(currentKey, val); },
+      dayCheck,
+      false,
+      function () { return 'Week ' + curWeek + ' · Notes'; },
+      function () { return S.notes[currentKey] || ''; }
+    );
   }
 
   function renderAll(centerCurrent) {
     var gridInfo = renderYearGrid(centerCurrent);
     renderCurrentWeek(gridInfo.seasonColors);
-  }
-
-  function updateTodayButton() {
-    var curRow = ui.list && ui.list.querySelector('.cur');
-    if (ui.todayBtn) {
-      var isCentered = !!curRow && Math.abs(gestures.centerTop(curRow, ui.list) - ui.list.scrollTop) < 30;
-      ui.todayBtn.classList.toggle('at', isCentered);
-    }
   }
 
   function jumpToToday() {
@@ -399,9 +1026,23 @@
       viewYear = curYear;
       renderYearGrid(true);
       animateYearShift(0);
-    } else {
-      var curRow = ui.list.querySelector('.cur');
-      if (curRow) gestures.glide(ui.list, gestures.centerTop(curRow, ui.list), DUR_LONG);
+    } else if (curRowCenter !== null) {
+      gestures.glide(ui.list, curRowCenter, DUR_LONG);
+    }
+  }
+
+  function revealWeek(year, weekNum) {
+    if (year !== viewYear) {
+      viewYear = year;
+      renderYearGrid(true);
+    }
+    var row = getRowEl(weekNum - 1);
+    if (!row || !ui.list) return;
+    var top = row.offsetTop;
+    var scrollTop = ui.list.scrollTop;
+    var height = ui.list.clientHeight;
+    if (top < scrollTop + 14 || top + row.offsetHeight > scrollTop + height - 14) {
+      gestures.glide(ui.list, gestures.centerTop(row, ui.list), DUR_LONG);
     }
   }
 
@@ -417,623 +1058,358 @@
     });
   }
 
-  /* ---------- Bottom Sheets ---------- */
-  function openSheet(html, labelId, onClose) {
-    var overlay = document.createElement('div');
-    overlay.className = 'ov';
-    overlay.innerHTML =
-      '<div class="sh" role="dialog" aria-modal="true"' +
-      (labelId ? ' aria-labelledby="' + labelId + '"' : '') +
-      '>' + html + '</div>';
-
-    var sheetEl = overlay.firstChild;
-    var closed = false;
-    var prevFocus = document.activeElement;
-
-    function onKeyDown(e) {
-      if (e.key === 'Escape') overlay.shut(true, true);
-      else if (overlay.key) overlay.key(e);
+  function onSheetRemoved() {
+    if (pendingSync) {
+      var diff = pendingSync;
+      pendingSync = null;
+      applyStateTransition({ structure: diff.structureChanged, appearance: diff.appearanceChanged });
     }
+    dayCheck();
+  }
 
-    overlay.shut = function (runCallback, animate) {
-      if (closed) return;
-      closed = true;
-      store.saveNow();
-      appEl.inert = false;
-      document.body.style.overflow = '';
-      document.removeEventListener('keydown', onKeyDown);
-      if (runCallback && onClose) onClose();
-      if (prevFocus && prevFocus.focus && document.contains(prevFocus)) {
-        prevFocus.focus({ preventScroll: true });
-      }
-      dayCheck();
-      if (!animate || gestures.prefersReducedMotion()) {
-        overlay.remove();
-        return;
-      }
-      sheetEl.animate(
-        [{ transform: getComputedStyle(sheetEl).transform }, { transform: 'translateY(100%)' }],
-        { duration: DUR_MED, easing: EASE, fill: 'forwards' }
-      );
-      overlay.animate(
-        [{ opacity: 1 }, { opacity: 0 }],
-        { duration: DUR_MED, easing: EASE, fill: 'forwards' }
-      ).onfinish = function () { overlay.remove(); };
+  function buildSheetContext() {
+    return {
+      appEl: appEl,
+      escapeHtml: escapeHtml,
+      showToast: showToast,
+      isDark: function () { return isDark; },
+      currentWeekTuple: currentWeekTuple,
+      weekStartMs: weekStartMs,
+      weekColorFor: weekColorFor,
+      renderDayCards: renderDayCards,
+      renderRhythmTiles: renderRhythmTiles,
+      setNote: setNote,
+      toggleRating: toggleRating,
+      syncWeek: syncWeek,
+      revealWeek: revealWeek,
+      applyStateTransition: applyStateTransition,
+      onSheetRemoved: onSheetRemoved
     };
-
-    overlay.addEventListener('click', function (e) {
-      if (e.target === overlay) overlay.shut(true, true);
-    });
-
-    gestures.pan(sheetEl, {
-      ok: function (e) {
-        var ta = e.target.closest('textarea');
-        return !(ta && (e.pointerType === 'mouse' || ta.scrollTop > 0));
-      },
-      dir: function (dx, dy, g) {
-        var scrollable = sheetEl.scrollHeight > sheetEl.clientHeight + 1;
-        if (overlay.h && Math.abs(dx) > Math.abs(dy)) return 'x';
-        if (dy < 0 && !scrollable) return '';
-        g.sc = sheetEl.scrollTop > 0 || (scrollable && dy < 0);
-        return 'y';
-      },
-      mv: function (d, e) {
-        if (d.mode === 'x') return overlay.h.move(d.dx);
-        if (d.sc) {
-          sheetEl.scrollTop -= e.clientY - d.lastY;
-          d.lastY = e.clientY;
-          return;
-        }
-        var y = Math.max(0, d.dy);
-        sheetEl.style.transform = 'translateY(' + y + 'px)';
-        overlay.style.background = 'rgba(0,0,0,' + (0.6 * (1 - Math.min(1, y / sheetEl.offsetHeight))).toFixed(3) + ')';
-      },
-      up: function (d) {
-        if (d.mode === 'x') return overlay.h.end(d.dx, d.vx);
-        if (d.sc) return;
-        var y = Math.max(0, d.dy);
-        if (y > 110 || d.vy > 0.6) return overlay.shut(true, true);
-        sheetEl.style.transform = '';
-        overlay.style.background = '';
-        sheetEl.animate(
-          [{ transform: 'translateY(' + y + 'px)' }, { transform: 'none' }],
-          { duration: DUR_MED, easing: EASE }
-        );
-      }
-    });
-
-    document.addEventListener('keydown', onKeyDown);
-    document.body.style.overflow = 'hidden';
-    document.body.appendChild(overlay);
-    appEl.inert = true;
-    sheetEl.tabIndex = -1;
-    sheetEl.focus({ preventScroll: true });
-    return overlay;
   }
 
-  function revealWeek(year, weekNum) {
-    if (year !== viewYear) {
-      viewYear = year;
-      renderYearGrid(true);
-    }
-    var row = ui.list && ui.list.querySelector('.row[data-k="' + year + '-' + weekNum + '"]');
-    if (!row || !ui.list) return;
-    var top = row.offsetTop;
-    var scrollTop = ui.list.scrollTop;
-    var height = ui.list.clientHeight;
-    if (top < scrollTop + 14 || top + row.offsetHeight > scrollTop + height - 14) {
-      gestures.glide(ui.list, gestures.centerTop(row, ui.list), DUR_LONG);
-    }
-  }
-
-  function rollText(el, val, dir, delayMs) {
-    val = String(val);
-    var cur = el.firstChild;
-    if (!cur) {
-      el.innerHTML = '<span class="v"></span>';
-      cur = el.firstChild;
-    }
-    if (cur.textContent === val) return;
-    if (!dir || gestures.prefersReducedMotion()) {
-      cur.textContent = val;
-      return;
-    }
-    [].forEach.call(el.querySelectorAll('.g'), function (ghost) { ghost.remove(); });
-    cur.getAnimations().forEach(function (anim) { anim.cancel(); });
-    var ghost = cur.cloneNode(true);
-    ghost.className = 'g';
-    ghost.setAttribute('aria-hidden', 'true');
-    el.appendChild(ghost);
-    cur.textContent = val;
-    ghost.animate(
-      [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(' + (-dir * 5) + 'px)' }],
-      { duration: 150, delay: delayMs || 0, easing: 'ease-out', fill: 'both' }
-    ).onfinish = function () { ghost.remove(); };
-    cur.animate(
-      [{ opacity: 0, transform: 'translateY(' + (dir * 5) + 'px)' }, { opacity: 1, transform: 'none' }],
-      { duration: 210, delay: (delayMs || 0) + 50, easing: EASE, fill: 'both' }
-    );
-  }
-
-  function openWeekSheet(year, weekNum) {
-    var initYear = year;
-    var initWeek = weekNum;
-    var key = '';
-    var weekDiff = 0;
-    var preview = null;
-    var finishNav = null;
-
-    var overlay = openSheet(
-      '<div class="hd"></div>' +
-      '<div class="wk">' +
-        '<div class="sn">' +
-          '<button class="nv" data-g="-1" aria-label="Previous week">‹</button>' +
-          '<div>' +
-            '<h3 id="wk-title">Week <em class="tk" id="tn"></em></h3>' +
-            '<div class="rg">' +
-              '<span class="chip" id="cp"><span id="c1"></span><i class="tk" id="cn"></i><span id="c2"></span></span>' +
-              '<span class="tk" id="mo"></span> <span class="tk" id="yr"></span> · <span class="tk" id="se"></span>' +
-            '</div>' +
-          '</div>' +
-          '<button class="nv" data-g="1" aria-label="Next week">›</button>' +
-        '</div>' +
-        '<div class="dw"><div class="days" id="dy">' + renderDayCards(year, weekNum) + '</div></div>' +
-        '<div class="q"><label for="nt">Notes</label></div>' +
-        '<textarea id="nt" placeholder="Type here…"></textarea>' +
-        '<div class="q">Rating</div>' +
-        '<div class="seg" id="sg" role="group" aria-label="Week rating">' +
-          '<button data-r="1">Rough</button>' +
-          '<button data-r="2">Okay</button>' +
-          '<button data-r="3">Strong</button>' +
-        '</div>' +
-      '</div>' +
-      '<div class="ft">' +
-        '<button class="sec" id="tw" data-g="t">This week</button>' +
-        '<button class="done" data-g="0">Done</button>' +
-      '</div>',
-      'wk-title',
-      function () {
-        if (year !== initYear || weekNum !== initWeek) revealWeek(year, weekNum);
-      }
-    );
-
-    var $ = function (id) { return overlay.querySelector('#' + id); };
-    var daysEl = $('dy');
-    var daysWrap = daysEl.parentNode;
-    var noteEl = $('nt');
-    var ratingSeg = $('sg');
-
-    function recompute() {
-      key = year + '-' + weekNum;
-      var cur = currentWeekTuple();
-      weekDiff = Math.round((weekStartMs(year, weekNum) - weekStartMs(cur[0], cur[1])) / dates.WEEK_MS);
-    }
-
-    function updateHeader(dir) {
-      var start = weekStartMs(year, weekNum);
-      var end = start + 6 * dates.DAY_MS;
-      var absDiff = Math.abs(weekDiff);
-      var mStart = dates.formatMonthShort(start);
-      var mEnd = dates.formatMonthShort(end);
-      rollText($('tn'), weekNum, dir);
-      $('c1').textContent = weekDiff > 0 ? 'In ' : '';
-      rollText($('cn'), weekDiff ? absDiff : '', dir);
-      $('c2').textContent = weekDiff ? ' week' + (absDiff === 1 ? '' : 's') + (weekDiff < 0 ? ' ago' : '') : 'This week';
-      $('cp').classList.toggle('cc', !weekDiff);
-      rollText($('mo'), mStart === mEnd ? mStart : mStart + ' – ' + mEnd, dir);
-      /* Always show the week-year so Week 53 of a year never displays next year's number */
-      rollText($('yr'), year, dir);
-      rollText($('se'), dates.seasonInfo(start + 3 * dates.DAY_MS, S.hemi).name, dir);
-    }
-
-    function paintDays() {
-      daysEl.innerHTML = renderDayCards(year, weekNum);
-    }
-
-    function syncRatingButtons() {
-      var isFuture = weekDiff > 0;
-      ratingSeg.classList.toggle('off', isFuture);
-      ratingSeg.querySelectorAll('button').forEach(function (btn) {
-        var on = +btn.dataset.r === (S.rate[key] || 0);
-        btn.className = on ? 'on' : '';
-        btn.disabled = isFuture;
-        btn.setAttribute('aria-pressed', String(on));
-        btn.setAttribute('aria-disabled', String(isFuture));
-      });
-    }
-
-    function updateBody(dir) {
-      noteEl.value = S.notes[key] || '';
-      $('tw').disabled = !weekDiff;
-      syncRatingButtons();
-      if (dir && !gestures.prefersReducedMotion()) {
-        noteEl.animate([{ opacity: 0.4 }, { opacity: 1 }], { duration: DUR_MED, easing: EASE });
-      }
-    }
-
-    function translateDays(px) {
-      daysEl.style.transform = px ? 'translateX(' + px + 'px)' : '';
-    }
-
-    function makeGhostDays(yy, nn) {
-      var el = document.createElement('div');
-      el.className = 'days';
-      el.setAttribute('aria-hidden', 'true');
-      el.style.cssText = 'position:absolute;left:0;top:0;width:100%;pointer-events:none';
-      el.innerHTML = renderDayCards(yy, nn);
-      daysWrap.appendChild(el);
-      return el;
-    }
-
-    function neighborWeek(dir) {
-      var nextW = weekNum + dir;
-      var nextY = year;
-      if (nextW < 1) {
-        nextY = year - 1;
-        nextW = dates.weeksInYear(nextY, S.mode, S.start);
-      } else if (nextW > dates.weeksInYear(year, S.mode, S.start)) {
-        nextY = year + 1;
-        nextW = 1;
-      }
-      return [nextY, nextW];
-    }
-
-    function navigate(dir, offsetPx, targetTuple) {
-      if (finishNav) finishNav();
-      offsetPx = offsetPx || 0;
-      var ghost = !targetTuple && preview && preview.dir === dir ? preview.el : null;
-      if (preview && !ghost) preview.el.remove();
-      preview = null;
-
-      var target = targetTuple || neighborWeek(dir);
-      year = target[0];
-      weekNum = target[1];
-      recompute();
-      updateHeader(dir);
-      updateBody(dir);
-      gestures.haptic();
-
-      if (gestures.prefersReducedMotion()) {
-        if (ghost) ghost.remove();
-        paintDays();
-        translateDays(0);
-        return;
-      }
-
-      var width = daysWrap.offsetWidth + 6;
-      var kf = { duration: DUR_MED, easing: EASE, fill: 'forwards' };
-      if (!ghost) ghost = makeGhostDays(year, weekNum);
-      var anim = daysEl.animate(
-        [{ transform: 'translateX(' + offsetPx + 'px)' }, { transform: 'translateX(' + (-dir * width) + 'px)' }],
-        kf
-      );
-      ghost.animate(
-        [{ transform: 'translateX(' + (dir * width + offsetPx) + 'px)' }, { transform: 'none' }],
-        kf
-      );
-      translateDays(0);
-
-      var complete = finishNav = function () {
-        if (finishNav !== complete) return;
-        finishNav = null;
-        daysEl.getAnimations().forEach(function (a) { a.cancel(); });
-        ghost.remove();
-        paintDays();
-      };
-      anim.onfinish = complete;
-    }
-
-    overlay.h = {
-      move: function (dx) {
-        if (!dx) return;
-        var dir = dx < 0 ? 1 : -1;
-        var width = daysWrap.offsetWidth + 6;
-        if (finishNav) finishNav();
-        if (!preview || preview.dir !== dir) {
-          if (preview) preview.el.remove();
-          var next = neighborWeek(dir);
-          preview = { dir: dir, el: makeGhostDays(next[0], next[1]) };
-        }
-        translateDays(dx);
-        preview.el.style.transform = 'translateX(' + (dx + dir * width) + 'px)';
-      },
-      end: function (dx, vx) {
-        var dir = Math.abs(dx) > 70
-          ? (dx < 0 ? 1 : -1)
-          : (Math.abs(vx) > 0.4 && Math.abs(dx) > 16 ? (vx < 0 ? 1 : -1) : 0);
-        if (dir) return navigate(dir, dx);
-        var width = daysWrap.offsetWidth + 6;
-        var prev = preview;
-        preview = null;
-        translateDays(0);
-        daysEl.animate([{ transform: 'translateX(' + dx + 'px)' }, { transform: 'none' }], { duration: DUR_MED, easing: EASE });
-        if (prev) {
-          prev.el.animate(
-            [{ transform: 'translateX(' + (dx + prev.dir * width) + 'px)' }, { transform: 'translateX(' + (prev.dir * width) + 'px)' }],
-            { duration: DUR_MED, easing: EASE, fill: 'forwards' }
-          ).onfinish = function () { prev.el.remove(); };
-        }
-      }
-    };
-
-    overlay.addEventListener('input', function (e) {
-      if (e.target.id === 'nt') setNote(key, e.target.value);
-    });
-
-    overlay.addEventListener('click', function (e) {
-      var btn = e.target.closest('button');
-      if (!btn || btn.disabled) return;
-      if (btn.dataset.g === 't') {
-        if (weekDiff) navigate(weekDiff < 0 ? 1 : -1, 0, currentWeekTuple());
-        return;
-      }
-      if (btn.dataset.g !== undefined) {
-        var dir = +btn.dataset.g;
-        return dir ? navigate(dir) : overlay.shut(true, true);
-      }
-      if (btn.dataset.r) {
-        if (weekDiff > 0) return;
-        var val = +btn.dataset.r;
-        if (S.rate[key] === val) delete S.rate[key];
-        else S.rate[key] = val;
-        store.saveNow();
-        syncRatingButtons();
-        syncWeek(key);
-      }
-    });
-
-    overlay.key = function (e) {
-      var target = e.target;
-      if (target.tagName === 'TEXTAREA' || (target.tagName === 'BUTTON' && target.closest('#sg'))) return;
-      if (e.key === 'ArrowRight') navigate(1);
-      else if (e.key === 'ArrowLeft') navigate(-1);
-    };
-
-    recompute();
-    updateHeader(0);
-    updateBody(0);
-  }
-
-  function openSettingsSheet() {
-    var pendingBackup = null;
-    var confirmTimer = 0;
-
-    function segHtml(id, label, opts, current) {
-      return (
-        '<div class="seg" id="' + id + '" role="group" aria-label="' + label + '">' +
-        opts.map(function (pair) {
-          var on = pair[0] == current;
-          return '<button data-v="' + pair[0] + '" class="' + (on ? 'on' : '') + '" aria-pressed="' + on + '">' + pair[1] + '</button>';
-        }).join('') +
-        '</div>'
-      );
-    }
-
-    var overlay = openSheet('<div class="hd"></div><div id="sb"></div>', 'set-title', function () {
-      clearTimeout(confirmTimer);
-    });
-    var body = overlay.querySelector('#sb');
-
-    function resetPendingRestore() {
-      pendingBackup = null;
-      clearTimeout(confirmTimer);
-      var actions = body.querySelector('#rs-actions');
-      if (actions) actions.innerHTML = '<button id="rs">Restore</button>';
-    }
-
-    function paint() {
-      var preservedInput = body.querySelector('#im') ? body.querySelector('#im').value : '';
-      var html =
-        '<h3 id="set-title">Settings</h3>' +
-        '<div class="q">Week numbering</div>' +
-        segHtml('m', 'Week numbering', [['jan1', 'Jan 1 = Week 1'], ['iso', 'ISO 8601']], S.mode);
-
-      if (S.mode === 'jan1') {
-        html += '<div class="q">Week starts on</div>' + segHtml('s', 'Week starts on', [[0, 'Sunday'], [1, 'Monday']], S.start);
-      }
-
-      html +=
-        '<div class="q">Theme</div>' +
-        segHtml('t', 'Theme', [['auto', 'Auto'], ['dark', 'Dark'], ['light', 'Light']], S.theme) +
-        '<div class="q">Season colours</div>' +
-        segHtml('h', 'Season colours', [['auto', 'Auto'], ['n', 'Northern'], ['s', 'Southern']], S.hemi) +
-        '<div class="hint">Every week is coloured by your hemisphere\'s season and day length. Auto: ' +
-        (dates.AUTO_SOUTH ? 'Southern' : 'Northern') + '.</div>' +
-        '<div class="q">Backup</div>' +
-        '<div class="seg"><button id="bk">Copy my data</button></div>' +
-        '<textarea id="im" aria-label="Backup data" style="margin-top:8px;min-height:64px" placeholder="Paste backup here">' +
-        escapeHtml(preservedInput) +
-        '</textarea>' +
-        '<div class="seg" id="rs-actions" style="margin-top:8px"><button id="rs">Restore</button></div>';
-
-      body.innerHTML = html;
-      pendingBackup = null;
-      clearTimeout(confirmTimer);
-    }
-
-    overlay.addEventListener('click', function (e) {
-      var btn = e.target.closest('button');
-      if (!btn) return;
-      var groupId = btn.parentNode.id;
-      var inputEl = body.querySelector('#im');
-
-      if (btn.dataset.v !== undefined) {
-        var val = btn.dataset.v;
-        var oldMode = S.mode;
-        var oldStart = S.start;
-        var changedCalendar = false;
-
-        if (groupId === 'm') {
-          if (S.mode === val) return;
-          S.mode = val;
-          viewYear = null;
-          changedCalendar = true;
-        } else if (groupId === 's') {
-          if (S.start === +val) return;
-          S.start = +val;
-          viewYear = null;
-          changedCalendar = true;
-        } else if (groupId === 't') {
-          if (S.theme === val) return;
-          S.theme = val;
-        } else if (groupId === 'h') {
-          if (S.hemi === val) return;
-          S.hemi = val;
-        }
-
-        store.remapEntries(oldMode, oldStart);
-        colors.clearCache();
-        store.saveNow();
-        applyTheme();
-        renderAll(changedCalendar);
-        paint();
-        return;
-      }
-
-      if (btn.id === 'bk') {
-        var payload = store.exportBackup();
-        var fallback = function () {
-          inputEl.value = payload;
-          inputEl.focus();
-          inputEl.select();
-          btn.textContent = 'Select & copy below';
-        };
-        try {
-          if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(payload).then(function () {
-              btn.textContent = 'Copied ✓';
-            }, fallback);
-          } else {
-            fallback();
-          }
-        } catch (err) {
-          fallback();
-        }
-        return;
-      }
-
-      if (btn.id === 'rs-cancel') {
-        resetPendingRestore();
-        return;
-      }
-
-      if (btn.id === 'rs-confirm' && pendingBackup) {
-        var toRestore = pendingBackup;
-        resetPendingRestore();
-        store.applyBackup(toRestore);
-        colors.clearCache();
-        applyTheme();
-        viewYear = null;
-        renderAll(true);
-        paint();
-        var rsBtn = body.querySelector('#rs');
-        if (rsBtn) rsBtn.textContent = 'Restored ✓';
-        showToast('Backup restored (' + toRestore.noteCount + ' notes, ' + toRestore.rateCount + ' ratings).');
-        return;
-      }
-
-      if (btn.id === 'rs') {
-        try {
-          var parsed = store.parseBackup(inputEl.value);
-          if (store.hasExistingData()) {
-            pendingBackup = parsed;
-            var actions = body.querySelector('#rs-actions');
-            actions.innerHTML =
-              '<button id="rs-confirm" class="danger">Replace with ' + parsed.noteCount + ' notes &amp; ' + parsed.rateCount + ' ratings?</button>' +
-              '<button id="rs-cancel">Cancel</button>';
-            clearTimeout(confirmTimer);
-            confirmTimer = setTimeout(resetPendingRestore, 7000);
-          } else {
-            store.applyBackup(parsed);
-            colors.clearCache();
-            applyTheme();
-            viewYear = null;
-            renderAll(true);
-            paint();
-            var doneBtn = body.querySelector('#rs');
-            if (doneBtn) doneBtn.textContent = 'Restored ✓';
-            showToast('Backup restored.');
-          }
-        } catch (err) {
-          btn.textContent = 'Invalid data';
-        }
-      }
-    });
-
-    paint();
-  }
-
-  /* ---------- Global Input, Scrubber & Pager ---------- */
+  /* ---------- Scrubber & Global Events ---------- */
   function clearScrubHighlight() {
     clearTimeout(highlightTimer);
     if (ui.list) ui.list.classList.remove('scrub');
-    [].forEach.call(document.querySelectorAll('.strip .h, .row.hl'), function (el) {
-      el.classList.remove('h', 'hl');
-    });
+    if (ui.stripTrack) ui.stripTrack.classList.remove('scrubbing');
+    if (ui.scrubTip) ui.scrubTip.classList.remove('on');
+    if (ui.hlTag) ui.hlTag.classList.remove('on');
+    if (highlightedIndex >= 0) {
+      if (ui.strip && ui.strip.children[highlightedIndex]) ui.strip.children[highlightedIndex].classList.remove('h');
+      var prevRow = getRowEl(highlightedIndex);
+      if (prevRow) prevRow.classList.remove('hl');
+      highlightedIndex = -1;
+    }
+  }
+
+  /* ---------- Long-Press Contextual Week Peek (Android Muscle Memory) ---------- */
+  var peekState = null;
+  var holdTimer = 0;
+  var holdOrigin = null;
+  var suppressRowClickUntil = 0;
+
+  function closePeek() {
+    if (!peekState) return;
+    if (peekState.row) peekState.row.classList.remove('peek');
+    if (ui.list) ui.list.classList.remove('peeking');
+    if (ui.peekCard) {
+      ui.peekCard.classList.remove('on');
+      ui.peekCard.setAttribute('aria-hidden', 'true');
+    }
+    peekState = null;
+  }
+
+  function renderPeekContents(year, weekNum) {
+    var key = year + '-' + weekNum;
+    var start = weekStartMs(year, weekNum);
+    var end = start + 6 * dates.DAY_MS;
+    var mid = start + 3 * dates.DAY_MS;
+    var col = weekColorFor(mid);
+    var season = dates.seasonInfo(mid, S.hemi);
+    var cur = currentWeekTuple();
+    var diff = Math.round((start - weekStartMs(cur[0], cur[1])) / dates.WEEK_MS);
+    var isFuture = diff > 0;
+    var relTxt = dates.relativeWeekLabel(diff);
+    var rate = S.rate[key] || 0;
+    var note = noteToPlainText(S.notes[key] || '');
+    var rangeStr = dates.formatShortDate(start) + ' – ' + dates.formatShortDate(end) + ', ' + year;
+
+    /* Weekly-honest lunar badge: ONLY show major weekly milestones (Purnima / Amavasya).
+       Never show a single day's Tithi for an entire 7-day week. */
+    var moonPill = '';
+    if (S.lunar && lunar) {
+      var ws = lunar.weekSummary(start);
+      if (ws.event === 'full') {
+        moonPill = '<span class="peek-chip"><i class="lun-dot full inline" aria-hidden="true"></i> Purnima · ' + escapeHtml(ws.dayLabel) + '</span>';
+      } else if (ws.event === 'new') {
+        moonPill = '<span class="peek-chip"><i class="lun-dot new inline" aria-hidden="true"></i> Amavasya · ' + escapeHtml(ws.dayLabel) + '</span>';
+      }
+    }
+
+    var noteHtml = note
+      ? '<button type="button" data-po="1" class="peek-note-line">' + escapeHtml(note) + '</button>'
+      : '';
+
+    /* Apple HIG Context Menu rule: omit unavailable actions (rating for upcoming weeks) instead of dimming */
+    var rateHtml = isFuture
+      ? ''
+      : '<div class="peek-seg" role="group" aria-label="Quick week rating">' +
+          '<button type="button" data-pr="1" class="' + (rate === 1 ? 'on' : '') + '">Rough</button>' +
+          '<button type="button" data-pr="2" class="' + (rate === 2 ? 'on' : '') + '">Okay</button>' +
+          '<button type="button" data-pr="3" class="' + (rate === 3 ? 'on' : '') + '">Strong</button>' +
+        '</div>';
+
+    ui.peekCard.innerHTML =
+      '<div class="peek-top">' +
+        '<div class="peek-head-meta">' +
+          '<span class="peek-rel' + (diff === 0 ? ' now' : '') + '">' + escapeHtml(relTxt) + '</span>' +
+          '<b class="peek-dates">' + escapeHtml(rangeStr) + '</b>' +
+        '</div>' +
+        '<div class="wk-badge sm" style="--s:' + col.solid + '"><span>Week</span><strong>' + weekNum + '</strong></div>' +
+      '</div>' +
+      '<div class="peek-chips">' +
+        '<span class="peek-chip"><i style="background:' + col.solid + '"></i>' + escapeHtml(season.name) + '</span>' +
+        moonPill +
+      '</div>' +
+      noteHtml +
+      rateHtml +
+      '<button type="button" data-po="1" class="peek-open-bar">Open week →</button>';
+  }
+
+  function openPeek(row) {
+    if (!row || !ui.peekCard || !ui.cal) return;
+    clearScrubHighlight();
+    closePeek();
+    var year = +row.dataset.y;
+    var weekNum = +row.dataset.w;
+    renderPeekContents(year, weekNum);
+
+    row.classList.add('peek');
+    ui.list.classList.add('peeking');
+    ui.peekCard.setAttribute('aria-hidden', 'false');
+
+    var calRect = ui.cal.getBoundingClientRect();
+    var rowRect = row.getBoundingClientRect();
+    var cardH = ui.peekCard.offsetHeight || 156;
+    var rowTopInCal = rowRect.top - calRect.top;
+    var rowBotInCal = rowRect.bottom - calRect.top;
+    var minY = 44;
+    var maxY = Math.max(minY, calRect.height - cardH - 10);
+    var gap = 10;
+
+    /* Apple HIG Popover Positioning: anchor directly adjacent (above or below) the pressed row
+       so visual connection is immediate and the pressed row is never obscured. */
+    var spaceAbove = rowTopInCal - minY;
+    var spaceBelow = (calRect.height - 10) - rowBotInCal;
+    var topY;
+    var placedAbove = false;
+    if (spaceAbove >= cardH + gap && (spaceAbove >= spaceBelow || rowTopInCal > calRect.height * 0.45)) {
+      topY = rowTopInCal - cardH - gap;
+      placedAbove = true;
+    } else if (spaceBelow >= cardH + gap) {
+      topY = rowBotInCal + gap;
+    } else {
+      placedAbove = spaceAbove >= spaceBelow;
+      topY = placedAbove ? minY : maxY;
+    }
+    topY = Math.max(minY, Math.min(maxY, topY));
+
+    ui.peekCard.classList.toggle('above', placedAbove);
+    ui.peekCard.style.top = Math.round(topY) + 'px';
+    ui.peekCard.classList.add('on');
+    peekState = { row: row, year: year, weekNum: weekNum, key: year + '-' + weekNum };
+    gestures.haptic();
+  }
+
+  function cancelHold() {
+    if (holdTimer) {
+      clearTimeout(holdTimer);
+      holdTimer = 0;
+    }
+    holdOrigin = null;
   }
 
   function bindGlobalEvents() {
+    var sheetCtx = buildSheetContext();
+
     appEl.addEventListener('click', function (e) {
+      if (peekState) {
+        if (ui.peekCard && ui.peekCard.contains(e.target)) {
+          var pBtn = e.target.closest('button');
+          if (!pBtn) return;
+          if (pBtn.dataset.pr && !pBtn.disabled) {
+            toggleRating(peekState.key, +pBtn.dataset.pr);
+            renderPeekContents(peekState.year, peekState.weekNum);
+            return;
+          }
+          if (pBtn.dataset.po) {
+            var py = peekState.year, pw = peekState.weekNum;
+            closePeek();
+            return WC.weekSheet.open(py, pw, sheetCtx);
+          }
+          return;
+        }
+        if (Date.now() < suppressRowClickUntil) return;
+        closePeek();
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
       var btn = e.target.closest('button');
-      if (!btn) return;
+      if (!btn || btn.disabled) return;
       var action = btn.dataset.a;
       if (btn.dataset.t !== undefined) return switchTab(+btn.dataset.t);
-      if (action === 'set') return openSettingsSheet();
+      if (btn.dataset.r && btn.closest('#hr')) return toggleRating(currentKey, +btn.dataset.r);
+      if (action === 'set') return WC.settingsSheet.open(sheetCtx);
       if (action === 'py') {
+        if (viewYear <= dates.MIN_YEAR) return;
         viewYear--;
         renderYearGrid(true);
         return animateYearShift(-1);
       }
       if (action === 'ny') {
+        if (viewYear >= dates.MAX_YEAR) return;
         viewYear++;
         renderYearGrid(true);
         return animateYearShift(1);
       }
       if (action === 'ty') return jumpToToday();
-      if (btn.dataset.w) openWeekSheet(+btn.dataset.y, +btn.dataset.w);
+      if (btn.dataset.w) {
+        if (Date.now() < suppressRowClickUntil) return;
+        WC.weekSheet.open(+btn.dataset.y, +btn.dataset.w, sheetCtx);
+      }
     });
 
-    /* Year scrubber: highlight row under finger while gliding list to it */
-    gestures.pan(appEl, {
+    /* Android-native press & hold (380ms) on any week or day -> contextual peek card */
+    ui.list.addEventListener('pointerdown', function (e) {
+      if (!e.isPrimary || (e.pointerType === 'mouse' && e.button)) return;
+      var row = e.target.closest('.row');
+      if (!row) return;
+      cancelHold();
+      holdOrigin = { x: e.clientX, y: e.clientY, row: row };
+      holdTimer = setTimeout(function () {
+        holdTimer = 0;
+        if (!holdOrigin) return;
+        suppressRowClickUntil = Date.now() + 450;
+        openPeek(holdOrigin.row);
+        holdOrigin = null;
+      }, 380);
+    });
+    ui.list.addEventListener('pointermove', function (e) {
+      if (!holdOrigin) return;
+      if (Math.abs(e.clientX - holdOrigin.x) > 8 || Math.abs(e.clientY - holdOrigin.y) > 8) {
+        cancelHold();
+      }
+    });
+    ui.list.addEventListener('pointerup', cancelHold);
+    ui.list.addEventListener('pointercancel', cancelHold);
+    ui.list.addEventListener('contextmenu', function (e) {
+      if (e.target.closest('.row')) e.preventDefault();
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && peekState) closePeek();
+    });
+
+    /* Jitter-free scrubber pan with single floating HUD + Monday-aligned highlight tag */
+    gestures.pan(ui.strip, {
       now: true,
-      ok: function (e) { return !!e.target.closest('#st'); },
+      go: function (d) {
+        stripRect = ui.strip.getBoundingClientRect();
+        scrubLastX = d.x;
+        scrubLastT = performance.now();
+        scrubLerp = 0.22;
+      },
       mv: function (d, e) {
         if (!ui.strip || !ui.list) return;
         var count = ui.strip.children.length;
-        var rect = ui.strip.getBoundingClientRect();
+        var rect = stripRect || ui.strip.getBoundingClientRect();
+        if (!count || rect.width <= 0) return;
         var i = Math.min(count - 1, Math.max(0, Math.floor((e.clientX - rect.left) / rect.width * count)));
+        var nowT = performance.now();
+        var dt = Math.max(1, nowT - scrubLastT);
+        var speed = Math.abs(e.clientX - scrubLastX) / dt; /* px per ms */
+        scrubLastX = e.clientX;
+        scrubLastT = nowT;
+        /* Snappy-yet-synced damping: stays locked to finger without floaty lag */
+        scrubLerp = Math.max(0.20, Math.min(0.46, 0.20 + speed * 0.24));
         if (i === scrubIndex) return;
         scrubIndex = i;
-        clearScrubHighlight();
+        clearTimeout(highlightTimer);
+
+        if (highlightedIndex >= 0 && highlightedIndex !== i) {
+          if (ui.strip.children[highlightedIndex]) ui.strip.children[highlightedIndex].classList.remove('h');
+          var oldRow = getRowEl(highlightedIndex);
+          if (oldRow) oldRow.classList.remove('hl');
+        }
+
         ui.list.classList.add('scrub');
+        if (ui.stripTrack) ui.stripTrack.classList.add('scrubbing');
         ui.strip.children[i].classList.add('h');
-        var row = ui.list.querySelectorAll('.row')[i];
+        paintMonthBar(i);
+        positionScrubHud(i, rect);
+
+        var row = getRowEl(i);
+        highlightedIndex = i;
         if (row) {
           row.classList.add('hl');
-          gestures.glide(ui.list, gestures.centerTop(row, ui.list), 170);
+          var rawTop = gestures.centerTop(row, ui.list);
+          var maxTop = Math.max(0, ui.list.scrollHeight - ui.list.clientHeight);
+          scrubTargetTop = Math.max(0, Math.min(maxTop, rawTop));
+          if (gestures.prefersReducedMotion()) {
+            ui.list.scrollTop = scrubTargetTop;
+          } else if (!scrubCamFrame) {
+            (function camTick() {
+              if (scrubTargetTop === null || !ui.list) {
+                scrubCamFrame = 0;
+                return;
+              }
+              var diff = scrubTargetTop - ui.list.scrollTop;
+              if (Math.abs(diff) < 0.75) {
+                ui.list.scrollTop = scrubTargetTop;
+                scrubCamFrame = 0;
+                return;
+              }
+              /* Tightly synced camera: glides smoothly without trailing behind thumb */
+              var distFactor = Math.min(0.16, Math.abs(diff) / 1800);
+              var alpha = Math.min(0.52, scrubLerp + distFactor);
+              ui.list.scrollTop += diff * alpha;
+              scrubCamFrame = requestAnimationFrame(camTick);
+            })();
+          }
         }
       },
       up: function () {
         scrubIndex = -1;
+        stripRect = null;
+        if (scrubTargetTop !== null && ui.list) {
+          cancelAnimationFrame(scrubCamFrame);
+          scrubCamFrame = 0;
+          gestures.glide(ui.list, scrubTargetTop, 260);
+          scrubTargetTop = null;
+        }
         if (ui.list) ui.list.classList.remove('scrub');
-        var activeBar = ui.strip && ui.strip.querySelector('.h');
-        if (activeBar) activeBar.classList.remove('h');
-        highlightTimer = setTimeout(clearScrubHighlight, 700);
+        if (ui.stripTrack) ui.stripTrack.classList.remove('scrubbing');
+        if (ui.scrubTip) ui.scrubTip.classList.remove('on');
+        if (highlightedIndex >= 0 && ui.strip && ui.strip.children[highlightedIndex]) {
+          ui.strip.children[highlightedIndex].classList.remove('h');
+        }
+        highlightTimer = setTimeout(clearScrubHighlight, 900);
       }
     });
 
-    /* Page pager with edge resistance */
-    gestures.pan(appEl, {
+    /* Pager pan excluding scrubber strip and mouse textarea drags */
+    gestures.pan(ui.pager, {
       ok: function (e) {
-        return !!e.target.closest('#pg') && !e.target.closest('#st') && !(e.pointerType === 'mouse' && e.target.closest('textarea'));
+        return !e.target.closest('#st') && !(e.pointerType === 'mouse' && e.target.closest('textarea, [contenteditable="true"], .note-card'));
       },
       dir: function (dx, dy) { return Math.abs(dy) > Math.abs(dx) ? '' : 'x'; },
       go: function () {
         cancelAnimationFrame(pagerFrame);
         pagerBaseX = pagerX;
       },
-      mv: function (d) { setPagerX(gestures.rubberband(pagerBaseX + d.dx, pagerWidth)); },
-      up: function (d) {
+      mv: function (d) { setPagerX(gestures.rubberband(pagerBaseX + d.dx, pagerWidth), false); },
+      up: function (d, cancelled) {
+        if (cancelled) return switchTab(activeTab);
         var next = Math.abs(d.vx) > 0.3 ? (d.vx < 0 ? 1 : 0) : (pagerX < -pagerWidth / 2 ? 1 : 0);
         switchTab(next);
       }
@@ -1048,39 +1424,51 @@
       }
     });
 
-    /* Flush debounced note saves before leaving or backgrounding */
     window.addEventListener('pagehide', function () { store.saveNow(); });
     document.addEventListener('visibilitychange', function () {
       if (document.hidden) store.saveNow();
       else dayCheck();
     });
 
-    /* Full multi-tab sync: notes, ratings, and settings */
+    /* Safe multi-tab sync even when a bottom sheet is currently open */
     window.addEventListener('storage', function (e) {
       if (e.key !== store.STORAGE_KEY || !e.newValue) return;
       try {
         var diff = store.applyExternalSync(e.newValue);
         if (!diff) return;
-        if (diff.appearanceChanged) {
-          colors.clearCache();
-          applyTheme();
+        var activeSheet = WC.sheet.getActiveOverlay();
+        if (activeSheet) {
+          if (diff.structureChanged) {
+            pendingSync = diff;
+            activeSheet.shut(false, false);
+            showToast('Calendar settings updated in another tab.');
+          } else {
+            if (diff.appearanceChanged) {
+              colors.clearCache();
+              applyTheme();
+            }
+            if (activeSheet.syncFromState) activeSheet.syncFromState();
+            pendingSync = diff;
+          }
+          return;
         }
-        if (diff.structureChanged) viewYear = null;
-        if (!document.querySelector('.ov')) {
-          renderAll(diff.structureChanged);
-        }
+        applyStateTransition({ structure: diff.structureChanged, appearance: diff.appearanceChanged });
       } catch (err) {}
     });
 
-    /* rAF-throttled resize */
+    /* rAF-throttled resize cancels in-flight tab transition and refreshes scroll cache */
     window.addEventListener('resize', function () {
       if (resizeFrame) return;
       resizeFrame = requestAnimationFrame(function () {
         resizeFrame = 0;
+        cancelAnimationFrame(pagerFrame);
         if (ui.pager) {
           pagerWidth = ui.pager.clientWidth || 1;
-          setPagerX(-activeTab * pagerWidth);
+          setPagerX(-activeTab * pagerWidth, true);
+          cacheRowGeometry();
+          todayBtnAt = null;
           updateTodayButton();
+          updateScrollMonth();
         }
       });
     });
@@ -1091,10 +1479,16 @@
     var nextToday = dates.todayUtcMs();
     if (nextToday === todayMs) return;
     var focused = document.activeElement;
-    if (document.querySelector('.ov') || (focused && focused.tagName === 'TEXTAREA')) return;
+    if (document.querySelector('.ov') || (focused && (focused.tagName === 'TEXTAREA' || focused.isContentEditable))) return;
     todayMs = nextToday;
-    viewYear = null;
-    renderAll(true);
+    applyStateTransition({ structure: true, appearance: false });
+  }
+
+  /* Register offline-first Service Worker safely only on http/https origins */
+  function registerOfflineWorker() {
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
+      navigator.serviceWorker.register('./sw.js').catch(function () {});
+    }
   }
 
   /* ---------- Boot ---------- */
@@ -1106,5 +1500,6 @@
   mountShell();
   renderAll(true);
   bindGlobalEvents();
+  registerOfflineWorker();
   setInterval(dayCheck, 6e4);
 })(window);
