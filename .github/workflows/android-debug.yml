@@ -40,7 +40,7 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
 
-      - name: Configure Android NDK
+      - name: Configure Android NDK and Build Tools
         run: |
           if [ -z "${NDK_HOME:-}" ]; then
             if [ ! -d "$ANDROID_HOME/ndk" ] || [ -z "$(ls -A "$ANDROID_HOME/ndk" 2>/dev/null)" ]; then
@@ -49,6 +49,24 @@ jobs:
             NDK_DIR=$(ls -1 "$ANDROID_HOME/ndk" | sort -V | tail -n 1)
             echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK_DIR" >> "$GITHUB_ENV"
           fi
+          BT_DIR=$(ls -1 "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)
+          echo "ANDROID_BUILD_TOOLS=$ANDROID_HOME/build-tools/$BT_DIR" >> "$GITHUB_ENV"
+
+      - name: Configure Gradle Maven mirror
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat << 'EOF' > ~/.gradle/init.d/maven-mirror.gradle
+          allprojects {
+            buildscript {
+              repositories {
+                maven { url "https://maven-central.storage-download.googleapis.com/maven2" }
+              }
+            }
+            repositories {
+              maven { url "https://maven-central.storage-download.googleapis.com/maven2" }
+            }
+          }
+          EOF
 
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -66,16 +84,50 @@ jobs:
       - name: Initialize Tauri Android project
         run: npx tauri android init --ci
 
-      - name: Generate app icons
-        run: npx tauri icon public/icon.svg
+      - name: Generate app icons and set Obsidian adaptive background
+        run: |
+          npx tauri icon public/icon.svg
+          BG_XML="src-tauri/gen/android/app/src/main/res/values/ic_launcher_background.xml"
+          if [ -f "$BG_XML" ]; then
+            sed -i 's/#[0-9A-Fa-f]\{6\}/#181816/g' "$BG_XML"
+          fi
 
-      - name: Build debug APK
-        run: npx tauri android build --debug --apk --target aarch64
+      - name: Build lightweight ARM64 APK
+        run: npx tauri android build --apk --target aarch64
 
-      - name: Upload debug APK artifact
+      - name: Align, sign, and verify APK for Android installation
+        run: |
+          RAW_APK=$(find src-tauri/gen/android/app/build/outputs/apk -name "*.apk" | head -n 1)
+          echo "Found APK: $RAW_APK"
+
+          keytool -genkeypair -v \
+            -keystore /tmp/dev-test.keystore \
+            -storepass android -keypass android \
+            -alias weekcaldev \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=WeekCalendar,O=Dev,C=IN"
+
+          "$ANDROID_BUILD_TOOLS/zipalign" -P 16 -f 4 "$RAW_APK" /tmp/aligned.apk \
+            || "$ANDROID_BUILD_TOOLS/zipalign" -p -f 4 "$RAW_APK" /tmp/aligned.apk
+
+          "$ANDROID_BUILD_TOOLS/apksigner" sign \
+            --ks /tmp/dev-test.keystore \
+            --ks-pass pass:android \
+            --key-pass pass:android \
+            --ks-key-alias weekcaldev \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            --out week-calendar-arm64.apk \
+            /tmp/aligned.apk
+
+          "$ANDROID_BUILD_TOOLS/apksigner" verify --verbose week-calendar-arm64.apk
+          ls -lh week-calendar-arm64.apk
+
+      - name: Upload signed APK artifact
         uses: actions/upload-artifact@v7
         with:
-          name: week-calendar-debug-apk
-          path: src-tauri/gen/android/app/build/outputs/apk/**/debug/*.apk
+          name: week-calendar-arm64.apk
+          path: week-calendar-arm64.apk
+          archive: false
           if-no-files-found: error
           
