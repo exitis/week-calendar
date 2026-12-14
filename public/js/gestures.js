@@ -1,11 +1,20 @@
 /*
- Unified pointer gesture engine (direction lock, velocity, pointer capture, click suppression)
- and smooth motion helpers respecting prefers-reduced-motion.
+ Unified pointer gesture & motion engine:
+ - Shared Material 3 emphasized motion tokens (WC.motion) for synced transitions across the entire app
+ - Direction lock, velocity, pointer capture, click suppression, pointercancel safety
+ - Elastic rubberband overscroll physics and smooth scroll glide respecting prefers-reduced-motion
 */
 (function (root) {
   'use strict';
 
   var WC = root.WC = root.WC || {};
+
+  var MOTION = {
+    EASE: 'cubic-bezier(0.22, 1, 0.36, 1)',
+    DUR_FAST: 180,
+    DUR_MED: 300,
+    DUR_SLOW: 420
+  };
 
   var reduceMotionQuery = typeof matchMedia === 'function'
     ? matchMedia('(prefers-reduced-motion: reduce)')
@@ -19,22 +28,27 @@
 
   function haptic() {
     try {
-      if (navigator.vibrate) navigator.vibrate(6);
+      if (navigator.vibrate) navigator.vibrate(8);
     } catch (e) {}
   }
 
-  function resistance(delta) {
-    return 56 * delta / (delta + 112);
+  /* Smooth asymptotic damping for rubberband overscroll (vertical or horizontal) */
+  function resistance(delta, limit) {
+    var max = limit || 56;
+    var abs = Math.abs(delta);
+    var sign = delta < 0 ? -1 : 1;
+    return sign * (max * abs / (abs + max * 2));
   }
 
   function rubberband(x, maxWidth) {
-    if (x > 0) return resistance(x);
-    if (x < -maxWidth) return -maxWidth - resistance(-maxWidth - x);
+    if (x > 0) return resistance(x, 56);
+    if (x < -maxWidth) return -maxWidth + resistance(x + maxWidth, 56);
     return x;
   }
 
+  /* Optical eye-level focal point (~35% from top, ~1.5 rows above geometric center) */
   function centerTop(row, listEl) {
-    return row.offsetTop - listEl.clientHeight / 2 + row.offsetHeight / 2;
+    return row.offsetTop - (listEl.clientHeight - row.offsetHeight) * 0.35;
   }
 
   function glide(listEl, targetTop, durationMs) {
@@ -65,6 +79,8 @@
         active = null;
         return false;
       }
+      active.lastY = e.clientY;
+      active.startScrollTop = el.scrollTop || 0;
       try { el.setPointerCapture(e.pointerId); } catch (err) {}
       if (cfg.go) cfg.go(active);
       return true;
@@ -124,7 +140,7 @@
       var dt = last > 0 ? Math.max(1, pts[last][0] - pts[0][0]) : 1;
       gesture.vx = last > 0 ? (pts[last][1] - pts[0][1]) / dt : 0;
       gesture.vy = last > 0 ? (pts[last][2] - pts[0][2]) / dt : 0;
-      cfg.up(gesture);
+      cfg.up(gesture, e.type === 'pointercancel');
     }
 
     el.addEventListener('pointerup', finish);
@@ -138,9 +154,11 @@
     }, true);
   }
 
+  WC.motion = MOTION;
   WC.gestures = {
     prefersReducedMotion: prefersReducedMotion,
     haptic: haptic,
+    resistance: resistance,
     rubberband: rubberband,
     centerTop: centerTop,
     glide: glide,
