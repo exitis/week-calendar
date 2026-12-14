@@ -40,17 +40,11 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
 
-      - name: Configure Android NDK and Build Tools
+      - name: Pin stable Android SDK 35, Build Tools 35, and NDK 27 LTS
         run: |
-          if [ -z "${NDK_HOME:-}" ]; then
-            if [ ! -d "$ANDROID_HOME/ndk" ] || [ -z "$(ls -A "$ANDROID_HOME/ndk" 2>/dev/null)" ]; then
-              echo "y" | sdkmanager "ndk;27.2.12479018" "platforms;android-35" "build-tools;35.0.0"
-            fi
-            NDK_DIR=$(ls -1 "$ANDROID_HOME/ndk" | sort -V | tail -n 1)
-            echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK_DIR" >> "$GITHUB_ENV"
-          fi
-          BT_DIR=$(ls -1 "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)
-          echo "ANDROID_BUILD_TOOLS=$ANDROID_HOME/build-tools/$BT_DIR" >> "$GITHUB_ENV"
+          echo "y" | sdkmanager "ndk;27.2.12479018" "platforms;android-35" "build-tools;35.0.0"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          echo "ANDROID_BUILD_TOOLS=$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_ENV"
 
       - name: Configure Gradle Maven mirror
         run: |
@@ -81,21 +75,26 @@ jobs:
       - name: Install dependencies
         run: npm install
 
-      - name: Initialize Tauri Android project
-        run: npx tauri android init --ci
+      - name: Initialize Tauri Android project and pin SDK 35
+        run: |
+          npx tauri android init --ci
+          GRADLE_FILE="src-tauri/gen/android/app/build.gradle.kts"
+          sed -i -E 's/compileSdk\s*=\s*[0-9]+/compileSdk = 35/g' "$GRADLE_FILE"
+          sed -i -E 's/targetSdk\s*=\s*[0-9]+/targetSdk = 35/g' "$GRADLE_FILE"
+          grep -E "compileSdk|targetSdk|minSdk" "$GRADLE_FILE" || true
 
       - name: Generate app icons and set Obsidian adaptive background
         run: |
           npx tauri icon public/icon.svg
           BG_XML="src-tauri/gen/android/app/src/main/res/values/ic_launcher_background.xml"
           if [ -f "$BG_XML" ]; then
-            sed -i 's/#[0-9A-Fa-f]\{6\}/#181816/g' "$BG_XML"
+            sed -i -E 's/#[0-9A-Fa-f]{6,8}/#181816/g' "$BG_XML"
           fi
 
       - name: Build lightweight ARM64 APK
         run: npx tauri android build --apk --target aarch64
 
-      - name: Align, sign, and verify APK for Android installation
+      - name: Align, sign (v1+v2+v3), and verify APK
         run: |
           RAW_APK=$(find src-tauri/gen/android/app/build/outputs/apk -name "*.apk" | head -n 1)
           echo "Found APK: $RAW_APK"
@@ -115,12 +114,14 @@ jobs:
             --ks-pass pass:android \
             --key-pass pass:android \
             --ks-key-alias weekcaldev \
+            --v1-signing-enabled true \
             --v2-signing-enabled true \
             --v3-signing-enabled true \
             --out week-calendar-arm64.apk \
             /tmp/aligned.apk
 
           "$ANDROID_BUILD_TOOLS/apksigner" verify --verbose week-calendar-arm64.apk
+          "$ANDROID_BUILD_TOOLS/aapt2" dump badging week-calendar-arm64.apk | head -n 5
           ls -lh week-calendar-arm64.apk
 
       - name: Upload signed APK artifact
