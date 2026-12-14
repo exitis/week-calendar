@@ -1,6 +1,7 @@
 /*
- Persistent local state, validation, migration, deterministic week remapping,
- debounced saving with failure reporting, and safe backup/restore helpers.
+ Persistent local state, strict validation & key normalization, migration,
+ deterministic week remapping, debounced saving, and separated Personal Data vs
+ Shareable Settings backup/restore helpers.
 */
 (function (root) {
   'use strict';
@@ -8,8 +9,10 @@
   var WC = root.WC = root.WC || {};
   var STORAGE_KEY = 'wk2';
   var LEGACY_KEY = 'wk';
-  var SCHEMA_VERSION = 5;
+  var SCHEMA_VERSION = 7;
   var WEEK_KEY_RE = /^(\d{4})-(\d{1,2})$/;
+  var VALID_HEMI = ['in', 'n', 's', 'auto'];
+  var VALID_THEMES = ['auto', 'dark', 'light'];
 
   var saveTimer = 0;
   var onSaveError = null;
@@ -18,7 +21,8 @@
     start: 0,
     mode: 'jan1',
     theme: 'auto',
-    hemi: 'auto',
+    hemi: 'in',
+    lunar: 1,
     notes: {},
     rate: {},
     ts: 0,
@@ -37,29 +41,33 @@
     }
   }
 
-  function isValidWeekKey(key) {
+  /* Normalize "2026-01" -> "2026-1" and reject out-of-range week numbers */
+  function normalizeWeekKey(key) {
     var m = WEEK_KEY_RE.exec(key);
-    if (!m) return false;
+    if (!m) return null;
+    var yr = +m[1];
     var wn = +m[2];
-    return wn >= 1 && wn <= 53;
+    if (wn < 1 || wn > 53) return null;
+    return yr + '-' + wn;
   }
 
-  /* Keep only well-formed keys and values so corrupted backups can never break rendering */
   function sanitizeEntries(rawNotes, rawRate) {
     var notes = {};
     var rate = {};
     if (isPlainObject(rawNotes)) {
       Object.keys(rawNotes).forEach(function (k) {
-        if (isValidWeekKey(k) && typeof rawNotes[k] === 'string' && rawNotes[k].trim()) {
-          notes[k] = rawNotes[k];
+        var norm = normalizeWeekKey(k);
+        if (norm && typeof rawNotes[k] === 'string' && rawNotes[k].trim()) {
+          notes[norm] = rawNotes[k].length > 12000 ? rawNotes[k].slice(0, 12000) : rawNotes[k];
         }
       });
     }
     if (isPlainObject(rawRate)) {
       Object.keys(rawRate).forEach(function (k) {
+        var norm = normalizeWeekKey(k);
         var v = Number(rawRate[k]);
-        if (isValidWeekKey(k) && Number.isInteger(v) && v >= 1 && v <= 3) {
-          rate[k] = v;
+        if (norm && Number.isInteger(v) && v >= 1 && v <= 3) {
+          rate[norm] = v;
         }
       });
     }
@@ -68,64 +76,78 @@
 
   function normalizeSettings(target) {
     if (target.mode !== 'iso') target.mode = 'jan1';
-    target.start = target.start == 1 ? 1 : 0;
-    if (['auto', 'dark', 'light'].indexOf(target.theme) < 0) target.theme = 'auto';
-    if (['auto', 'n', 's'].indexOf(target.hemi) < 0) target.hemi = 'auto';
+    target.start = target.start === 1 || target.start === '1' ? 1 : 0;
+    if (VALID_THEMES.indexOf(target.theme) < 0) target.theme = 'auto';
+    if (VALID_HEMI.indexOf(target.hemi) < 0) target.hemi = 'in';
+    target.lunar = target.lunar === 0 || target.lunar === false ? 0 : 1;
   }
 
   function load() {
     var saved = readStorage(STORAGE_KEY);
     var legacy = readStorage(LEGACY_KEY);
     if (isPlainObject(saved)) {
-      Object.assign(state, saved);
+      if (saved.start !== undefined) state.start = saved.start;
+      if (saved.mode !== undefined) state.mode = saved.mode;
+      if (saved.theme !== undefined) state.theme = saved.theme;
+      if (saved.hemi !== undefined) state.hemi = saved.hemi;
+      if (saved.lunar !== undefined) state.lunar = saved.lunar;
+      if (saved.notes !== undefined) state.notes = saved.notes;
+      if (saved.rate !== undefined) state.rate = saved.rate;
+      state.ts = Number(saved.ts) || 0;
+      state.v = Number(saved.v) || 0;
     } else if (isPlainObject(legacy)) {
       state.notes = legacy.notes;
       state.rate = legacy.rate;
       state.ts = 1;
+      state.v = 0;
     }
     var cleaned = sanitizeEntries(state.notes, state.rate);
     state.notes = cleaned.notes;
     state.rate = cleaned.rate;
     normalizeSettings(state);
-    if ((state.v || 0) < SCHEMA_VERSION) {
-      if ((state.v || 0) < 4) state.theme = 'auto';
+    var v = Number(state.v) || 0;
+    if (v < SCHEMA_VERSION) {
+      if (v < 4) state.theme = 'auto';
+      if (v < 6 && state.hemi === 'auto') state.hemi = 'in';
       state.v = SCHEMA_VERSION;
     }
     return state;
   }
 
-  function writeNow() {
+  function cancelPendingSave() {
     if (saveTimer) {
       clearTimeout(saveTimer);
       saveTimer = 0;
     }
+  }
+
+  function writeNow(silent) {
+    cancelPendingSave();
     state.ts = Date.now();
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       return true;
     } catch (err) {
-      if (typeof onSaveError === 'function') onSaveError(err);
+      if (!silent && typeof onSaveError === 'function') onSaveError(err);
       return false;
     }
   }
 
   function scheduleSave(delayMs) {
-    if (saveTimer) clearTimeout(saveTimer);
-    saveTimer = setTimeout(writeNow, delayMs == null ? 250 : delayMs);
+    cancelPendingSave();
+    saveTimer = setTimeout(function () { writeNow(false); }, delayMs == null ? 250 : delayMs);
   }
 
   function setSaveErrorHandler(fn) {
     onSaveError = fn;
   }
 
-  /* Sort week keys chronologically so remap merges are always deterministic */
   function compareWeekKeys(a, b) {
     var pa = a.split('-');
     var pb = b.split('-');
     return (+pa[0] - +pb[0]) || (+pa[1] - +pb[1]);
   }
 
-  /* Move every entry to the week that now contains its mid-week day when numbering changes */
   function remapEntries(oldMode, oldStart) {
     if (oldMode === state.mode && oldStart === state.start) return;
     var dates = WC.dates;
@@ -140,9 +162,8 @@
         if (out[nextKey] === undefined) {
           out[nextKey] = map[k];
         } else if (isText) {
-          out[nextKey] += '\n\n' + map[k];
+          out[nextKey] += '<br><br>' + map[k];
         } else {
-          /* Deterministic: later chronological week wins on collision */
           out[nextKey] = map[k];
         }
       });
@@ -153,57 +174,133 @@
     state.rate = moveMap(state.rate, false);
   }
 
-  function exportBackup() {
-    writeNow();
+  /* ---------- 1. Personal Data Backup (Notes & Ratings ONLY) ---------- */
+  function exportDataBackup() {
+    writeNow(true);
     return JSON.stringify({
+      type: 'week-calendar-data',
       v: SCHEMA_VERSION,
-      notes: state.notes,
-      rate: state.rate,
+      exportedAt: new Date().toISOString(),
       mode: state.mode,
       start: state.start,
-      theme: state.theme,
-      hemi: state.hemi
-    });
+      notes: state.notes,
+      rate: state.rate
+    }, null, 2);
   }
 
-  function parseBackup(rawText) {
-    var parsed = JSON.parse(rawText);
-    if (!isPlainObject(parsed) || (!isPlainObject(parsed.notes) && !isPlainObject(parsed.rate))) {
-      throw new Error('Invalid backup payload');
+  function parseDataBackup(rawText) {
+    var parsed = JSON.parse(String(rawText || '').trim());
+    if (!isPlainObject(parsed)) {
+      throw new Error('Invalid JSON format.');
+    }
+    if (parsed.type === 'week-calendar-settings') {
+      throw new Error('This is a Settings preset — use Settings Import below.');
+    }
+    if (!isPlainObject(parsed.notes) && !isPlainObject(parsed.rate)) {
+      throw new Error('No notes or ratings found in this JSON.');
     }
     var cleaned = sanitizeEntries(parsed.notes, parsed.rate);
+    var srcMode = parsed.mode === 'iso' ? 'iso' : (parsed.mode === 'jan1' ? 'jan1' : state.mode);
+    var srcStart = (parsed.start === 0 || parsed.start === '0') ? 0
+      : ((parsed.start === 1 || parsed.start === '1') ? 1 : state.start);
     return {
       notes: cleaned.notes,
       rate: cleaned.rate,
       noteCount: Object.keys(cleaned.notes).length,
       rateCount: Object.keys(cleaned.rate).length,
-      mode: parsed.mode === 'iso' ? 'iso' : (parsed.mode === 'jan1' ? 'jan1' : null),
-      start: parsed.start == 1 ? 1 : 0,
-      theme: ['auto', 'dark', 'light'].indexOf(parsed.theme) >= 0 ? parsed.theme : null,
-      hemi: ['auto', 'n', 's'].indexOf(parsed.hemi) >= 0 ? parsed.hemi : null
+      mode: srcMode,
+      start: srcStart
     };
   }
 
-  function applyBackup(backup) {
+  function applyDataBackup(backup) {
     state.notes = backup.notes;
     state.rate = backup.rate;
-    if (backup.mode) {
+    /* Remap imported notes cleanly into the device's current calendar numbering */
+    if (backup.mode !== state.mode || backup.start !== state.start) {
       remapEntries(backup.mode, backup.start);
     }
-    if (backup.theme) state.theme = backup.theme;
-    if (backup.hemi) state.hemi = backup.hemi;
+    writeNow(false);
+  }
+
+  /* ---------- 2. Shareable Settings Preset (NO Personal Data) ---------- */
+  function exportSettingsBackup() {
+    writeNow(true);
+    return JSON.stringify({
+      type: 'week-calendar-settings',
+      v: SCHEMA_VERSION,
+      theme: state.theme,
+      hemi: state.hemi === 'auto' ? 'in' : state.hemi,
+      lunar: state.lunar,
+      mode: state.mode,
+      start: state.start
+    }, null, 2);
+  }
+
+  function parseSettingsBackup(rawText) {
+    var parsed = JSON.parse(String(rawText || '').trim());
+    if (!isPlainObject(parsed)) {
+      throw new Error('Invalid JSON format.');
+    }
+    if (parsed.type === 'week-calendar-data') {
+      throw new Error('This is a Personal Data backup — use Personal Data Import above.');
+    }
+    var out = {};
+    var count = 0;
+    if (VALID_THEMES.indexOf(parsed.theme) >= 0) { out.theme = parsed.theme; count++; }
+    if (VALID_HEMI.indexOf(parsed.hemi) >= 0) { out.hemi = parsed.hemi === 'auto' ? 'in' : parsed.hemi; count++; }
+    if (parsed.lunar !== undefined) {
+      out.lunar = (parsed.lunar === 0 || parsed.lunar === false || parsed.lunar === '0') ? 0 : 1;
+      count++;
+    }
+    if (parsed.mode === 'iso' || parsed.mode === 'jan1') { out.mode = parsed.mode; count++; }
+    if (parsed.start === 0 || parsed.start === 1 || parsed.start === '0' || parsed.start === '1') {
+      out.start = +parsed.start === 0 ? 0 : 1;
+      count++;
+    }
+    if (!count) {
+      throw new Error('No valid Week Calendar settings found.');
+    }
+    return out;
+  }
+
+  function applySettingsBackup(settings) {
+    var oldMode = state.mode;
+    var oldStart = state.start;
+    var oldTheme = state.theme;
+    var oldHemi = state.hemi;
+    var oldLunar = state.lunar;
+
+    if (settings.theme !== undefined) state.theme = settings.theme;
+    if (settings.hemi !== undefined) state.hemi = settings.hemi;
+    if (settings.lunar !== undefined) state.lunar = settings.lunar;
+    if (settings.mode !== undefined) state.mode = settings.mode;
+    if (settings.start !== undefined) state.start = settings.start;
     normalizeSettings(state);
-    writeNow();
+
+    /* Preserve user's existing notes/ratings by remapping if week structure changed */
+    remapEntries(oldMode, oldStart);
+    writeNow(false);
+
+    return {
+      structureChanged: oldMode !== state.mode || oldStart !== state.start,
+      appearanceChanged: oldTheme !== state.theme || oldHemi !== state.hemi || oldLunar !== state.lunar
+    };
   }
 
   function applyExternalSync(rawJson) {
     var next = JSON.parse(rawJson);
     if (!isPlainObject(next)) return null;
+    var nextTs = Number(next.ts) || 0;
+    if (nextTs && state.ts && nextTs < state.ts) return null;
+    cancelPendingSave();
+    if (nextTs > state.ts) state.ts = nextTs;
     var cleaned = sanitizeEntries(next.notes, next.rate);
     var prevMode = state.mode;
     var prevStart = state.start;
     var prevTheme = state.theme;
     var prevHemi = state.hemi;
+    var prevLunar = state.lunar;
 
     state.notes = cleaned.notes;
     state.rate = cleaned.rate;
@@ -211,11 +308,12 @@
     if (next.start !== undefined) state.start = next.start;
     if (next.theme !== undefined) state.theme = next.theme;
     if (next.hemi !== undefined) state.hemi = next.hemi;
+    if (next.lunar !== undefined) state.lunar = next.lunar;
     normalizeSettings(state);
 
     return {
       structureChanged: prevMode !== state.mode || prevStart !== state.start,
-      appearanceChanged: prevTheme !== state.theme || prevHemi !== state.hemi
+      appearanceChanged: prevTheme !== state.theme || prevHemi !== state.hemi || prevLunar !== state.lunar
     };
   }
 
@@ -228,13 +326,16 @@
     data: state,
     load: load,
     save: scheduleSave,
-    saveNow: writeNow,
+    saveNow: function () { return writeNow(false); },
     setSaveErrorHandler: setSaveErrorHandler,
     sanitizeEntries: sanitizeEntries,
     remapEntries: remapEntries,
-    exportBackup: exportBackup,
-    parseBackup: parseBackup,
-    applyBackup: applyBackup,
+    exportDataBackup: exportDataBackup,
+    parseDataBackup: parseDataBackup,
+    applyDataBackup: applyDataBackup,
+    exportSettingsBackup: exportSettingsBackup,
+    parseSettingsBackup: parseSettingsBackup,
+    applySettingsBackup: applySettingsBackup,
     applyExternalSync: applyExternalSync,
     hasExistingData: hasExistingData
   };
