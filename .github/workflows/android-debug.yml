@@ -1,0 +1,80 @@
+name: Android Debug APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'public/**'
+      - 'src-tauri/**'
+      - 'package.json'
+      - '.github/workflows/android-debug.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'public/**'
+      - 'src-tauri/**'
+      - 'package.json'
+      - '.github/workflows/android-debug.yml'
+
+jobs:
+  build-android-debug:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Configure Android NDK
+        run: |
+          if [ -z "${NDK_HOME:-}" ]; then
+            if [ ! -d "$ANDROID_HOME/ndk" ] || [ -z "$(ls -A "$ANDROID_HOME/ndk" 2>/dev/null)" ]; then
+              echo "y" | sdkmanager "ndk;27.2.12479018" "platforms;android-35" "build-tools;35.0.0"
+            fi
+            NDK_DIR=$(ls -1 "$ANDROID_HOME/ndk" | sort -V | tail -n 1)
+            echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK_DIR" >> "$GITHUB_ENV"
+          fi
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Initialize Tauri Android project
+        run: npx tauri android init --ci
+
+      - name: Generate app icons
+        run: npx tauri icon public/icon.svg
+
+      - name: Build debug APK
+        run: npx tauri android build --debug --apk --target aarch64
+
+      - name: Upload debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: week-calendar-debug-apk
+          path: src-tauri/gen/android/app/build/outputs/apk/**/debug/*.apk
+          if-no-files-found: error
+          
