@@ -233,7 +233,7 @@ button {
   flex-direction: column;
   overflow: hidden;
   padding-top: 6px;
-  padding-bottom: 12px;
+  padding-bottom: 4px;
 }
 
 /* ---------- Unified Week Detail Card (Shared by Current Week Tab & Week Sheet) ---------- */
@@ -647,7 +647,7 @@ textarea:focus { border-color: var(--chrome); }
 }
 .wh-days span {
   text-align: center;
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 700;
   letter-spacing: .04em;
   text-transform: uppercase;
@@ -753,14 +753,14 @@ textarea:focus { border-color: var(--chrome); }
 /* Week number = Ecological season anchor */
 .wn {
   width: 100%;
-  height: 36px;
+  height: 38px;
   border-radius: 9px;
   border: 1px solid var(--s, var(--acc2));
   display: flex;
   align-items: center;
   justify-content: center;
   position: relative;
-  font-size: 15px;
+  font-size: 15.5px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   color: var(--on);
@@ -788,7 +788,7 @@ textarea:focus { border-color: var(--chrome); }
   display: grid;
   grid-template-columns: repeat(7, 1fr);
   align-items: center;
-  height: 36px;
+  height: 38px;
   border-radius: 9px;
   background: transparent;
   overflow: hidden;
@@ -802,7 +802,7 @@ textarea:focus { border-color: var(--chrome); }
   align-items: center;
   justify-content: center;
   position: relative;
-  font-size: 14px;
+  font-size: 15.5px;
   font-weight: 500;
   line-height: 1.05;
   color: var(--mute);
@@ -810,8 +810,8 @@ textarea:focus { border-color: var(--chrome); }
 }
 .c.p, .row.past .c { color: var(--ink); font-weight: 600; }
 .c.t {
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
   margin: 0 auto;
   border-radius: 50%;
   border: 1.75px solid var(--ink);
@@ -825,7 +825,7 @@ textarea:focus { border-color: var(--chrome); }
   top: 2px;
   left: 50%;
   transform: translateX(-50%);
-  font-size: 7.5px;
+  font-size: 8px;
   font-weight: 800;
   letter-spacing: .04em;
   line-height: 1;
@@ -851,8 +851,8 @@ textarea:focus { border-color: var(--chrome); }
 /* ---------- Year Strip (Smooth Jitter-Free Season Scrubber) ---------- */
 .strip-wrap {
   position: relative;
-  margin: 10px 0 4px;
-  padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+  margin: 8px 0 0;
+  padding-bottom: calc(4px + env(safe-area-inset-bottom, 0px));
   flex: none;
 }
 
@@ -930,11 +930,18 @@ textarea:focus { border-color: var(--chrome); }
 .ov {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, .48);
+  background: transparent;
   z-index: 20;
   display: flex;
   align-items: flex-end;
   justify-content: center;
+}
+.ov-bg {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, .48);
+  will-change: opacity;
+  pointer-events: auto;
 }
 
 .sh {
