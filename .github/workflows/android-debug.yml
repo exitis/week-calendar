@@ -75,20 +75,21 @@ jobs:
       - name: Install dependencies
         run: npm install
 
-      - name: Initialize Tauri Android project and pin SDK 36/35
+      - name: Initialize Tauri Android project, apply MainActivity insets, and pin SDK 36/35
         run: |
           npx tauri android init --ci
+          cp src-tauri/android/MainActivity.kt src-tauri/gen/android/app/src/main/java/io/github/exitis/weekcalendar/MainActivity.kt
           GRADLE_FILE="src-tauri/gen/android/app/build.gradle.kts"
           sed -i -E 's/compileSdk\s*=\s*[0-9]+/compileSdk = 36/g' "$GRADLE_FILE"
           sed -i -E 's/targetSdk\s*=\s*[0-9]+/targetSdk = 35/g' "$GRADLE_FILE"
           grep -E "compileSdk|targetSdk|minSdk" "$GRADLE_FILE" || true
 
-      - name: Generate app icons and set Obsidian adaptive background
+      - name: Generate app icons and set Warm Stone adaptive background
         run: |
           npx tauri icon public/icon.svg
           BG_XML="src-tauri/gen/android/app/src/main/res/values/ic_launcher_background.xml"
           if [ -f "$BG_XML" ]; then
-            sed -i -E 's/#[0-9A-Fa-f]{6,8}/#181816/g' "$BG_XML"
+            sed -i -E 's/#[0-9A-Fa-f]{6,8}/#F4F2EC/g' "$BG_XML"
           fi
 
       - name: Build lightweight ARM64 APK
