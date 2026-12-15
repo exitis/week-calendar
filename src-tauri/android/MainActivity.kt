@@ -23,6 +23,12 @@ class MainActivity : TauriActivity() {
     val barBg = if (isNight) Color.parseColor("#141413") else Color.parseColor("#F4F2EC")
 
     window.decorView.setBackgroundColor(barBg)
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+      @Suppress("DEPRECATION")
+      window.statusBarColor = barBg
+      @Suppress("DEPRECATION")
+      window.navigationBarColor = barBg
+    }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
       window.isNavigationBarContrastEnforced = false
     }
@@ -43,7 +49,7 @@ class MainActivity : TauriActivity() {
         bars.right,
         max(bars.bottom, ime.bottom)
       )
-      insets
+      WindowInsetsCompat.CONSUMED
     }
     ViewCompat.requestApplyInsets(content)
   }
