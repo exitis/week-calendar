@@ -1,69 +1,35 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
   <defs>
-    <!-- Warm Obsidian matte canvas with subtle top studio sheen -->
-    <radialGradient id="bg-glow" cx="50%" cy="22%" r="82%">
-      <stop offset="0%" stop-color="#282724"/>
-      <stop offset="55%" stop-color="#1C1C1A"/>
-      <stop offset="100%" stop-color="#141412"/>
-    </radialGradient>
-
-    <!-- Warm Stone paper tile subtle top-to-bottom depth -->
-    <linearGradient id="card-fill" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#FAF9F5"/>
-      <stop offset="72%" stop-color="#F4F2EC"/>
-      <stop offset="100%" stop-color="#E7E3D9"/>
+    <!-- Clean full-bleed Warm Stone canvas (Google/Apple/Notion adaptive style) -->
+    <linearGradient id="stone-bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FAF8F3"/>
+      <stop offset="100%" stop-color="#EFECE4"/>
     </linearGradient>
 
-    <!-- Tactile top tab gradient -->
-    <linearGradient id="tab-fill" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#FFFFFF"/>
-      <stop offset="55%" stop-color="#F2EFE8"/>
-      <stop offset="100%" stop-color="#D4CFC4"/>
+    <!-- Rich Warm Amber focal bar -->
+    <linearGradient id="amber-focus" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#E5952E"/>
+      <stop offset="100%" stop-color="#CE7518"/>
     </linearGradient>
-
-    <!-- Rich warm amber highlight for Today -->
-    <linearGradient id="today-bar" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#E59835"/>
-      <stop offset="100%" stop-color="#D17B1E"/>
-    </linearGradient>
-
-    <!-- Soft elevation shadow beneath the Warm Stone tile -->
-    <filter id="card-shadow" x="-18%" y="-15%" width="136%" height="140%">
-      <feDropShadow dx="0" dy="16" stdDeviation="18" flood-color="#000000" flood-opacity="0.46"/>
-    </filter>
-
-    <!-- Subtle recessed shadow around top tabs -->
-    <filter id="tab-shadow" x="-25%" y="-15%" width="150%" height="145%">
-      <feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#181816" flood-opacity="0.22"/>
-    </filter>
   </defs>
 
-  <!-- Full-bleed Warm Obsidian background (edge-to-edge for Android Adaptive Icon masks) -->
-  <rect width="1024" height="1024" fill="url(#bg-glow)"/>
+  <!-- Full-bleed Warm Stone background — adapts seamlessly to Circle, Squircle, or Square -->
+  <rect width="1024" height="1024" fill="url(#stone-bg)"/>
 
-  <!-- Centered Warm Stone calendar tile scaled cleanly inside Android's 66/108 adaptive safe zone -->
-  <g filter="url(#card-shadow)">
-    <rect x="292" y="302" width="440" height="440" rx="90" fill="url(#card-fill)"/>
-    <rect x="294" y="304" width="436" height="436" rx="88" fill="none" stroke="#FFFFFF" stroke-opacity="0.65" stroke-width="3"/>
-  </g>
-
-  <!-- Two clean top binding slots + sculptural Warm Stone tabs -->
-  <rect x="379" y="296" width="38" height="48" rx="12" fill="#2A2926" fill-opacity="0.22"/>
-  <rect x="607" y="296" width="38" height="48" rx="12" fill="#2A2926" fill-opacity="0.22"/>
-
-  <g filter="url(#tab-shadow)">
-    <rect x="382" y="278" width="32" height="60" rx="10" fill="url(#tab-fill)"/>
-    <rect x="610" y="278" width="32" height="60" rx="10" fill="url(#tab-fill)"/>
-  </g>
-
-  <!-- 7-day minimal week rhythm bars: 6 muted Warm Stone gray + 1 tall Warm Amber (Today) -->
+  <!-- Pure floating 7-day Week Rhythm mark inside Android's 66/108 safe zone (no box-in-box!) -->
   <g>
-    <rect x="358" y="466" width="24" height="140" rx="12" fill="#C9C4B9"/>
-    <rect x="405" y="466" width="24" height="140" rx="12" fill="#C9C4B9"/>
-    <rect x="452" y="466" width="24" height="140" rx="12" fill="#C9C4B9"/>
-    <rect x="500" y="430" width="24" height="212" rx="12" fill="url(#today-bar)"/>
-    <rect x="548" y="466" width="24" height="140" rx="12" fill="#C9C4B9"/>
-    <rect x="595" y="466" width="24" height="140" rx="12" fill="#C9C4B9"/>
-    <rect x="642" y="466" width="24" height="140" rx="12" fill="#C9C4B9"/>
+    <!-- Top focal solar/lunar dot above Today -->
+    <circle cx="512" cy="316" r="24" fill="#D9822B"/>
+
+    <!-- 7 bold geometric day bars: 6 Warm Obsidian + 1 taller Warm Amber (Today) -->
+    <rect x="298" y="454" width="38" height="184" rx="19" fill="#2A2926" fill-opacity="0.24"/>
+    <rect x="363" y="426" width="38" height="212" rx="19" fill="#2A2926" fill-opacity="0.46"/>
+    <rect x="428" y="402" width="38" height="236" rx="19" fill="#2A2926" fill-opacity="0.74"/>
+    <!-- Day 4 (Today — bold Warm Amber anchor) -->
+    <rect x="493" y="370" width="38" height="296" rx="19" fill="url(#amber-focus)"/>
+    <!-- Remaining days of the week -->
+    <rect x="558" y="402" width="38" height="236" rx="19" fill="#2A2926" fill-opacity="0.74"/>
+    <rect x="623" y="426" width="38" height="212" rx="19" fill="#2A2926" fill-opacity="0.46"/>
+    <rect x="688" y="454" width="38" height="184" rx="19" fill="#2A2926" fill-opacity="0.24"/>
   </g>
 </svg>
