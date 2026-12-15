@@ -52,7 +52,7 @@
   var todayBtnAt = null;
   var pendingSync = null;
   var rowMeta = [];
-  var lastScrollIdx = -1;
+  var lastMetaKey = '';
 
   var ui = {};
 
@@ -767,24 +767,57 @@
 
   function paintMonthBar(idx) {
     var m = rowMeta[idx];
-    if (!m || idx === lastScrollIdx) return;
-    lastScrollIdx = idx;
-    if (ui.moDot) ui.moDot.style.background = m.color;
+    var key = 'w:' + idx;
+    if (!m || key === lastMetaKey) return;
+    lastMetaKey = key;
+    if (ui.moDot) {
+      ui.moDot.hidden = false;
+      ui.moDot.style.background = m.color;
+    }
     if (ui.moName) ui.moName.textContent = m.monthLong;
     if (ui.moSea) ui.moSea.textContent = '· ' + m.season;
   }
 
   function updateScrollMonth() {
     if (!rowMeta.length || !ui.list) return;
-    var targetY = ui.list.scrollTop + ui.list.clientHeight * 0.36;
+    var n = rowMeta.length;
+    var viewTop = ui.list.scrollTop;
+    var viewBot = viewTop + ui.list.clientHeight;
+
+    /* First row whose vertical midpoint is inside the viewport */
     var lo = 0;
-    var hi = rowMeta.length - 1;
+    var hi = n - 1;
     while (lo < hi) {
       var mid = (lo + hi) >> 1;
-      if (rowMeta[mid].top < targetY) lo = mid + 1;
+      if (rowMeta[mid].top < viewTop) lo = mid + 1;
       else hi = mid;
     }
-    paintMonthBar(lo);
+    var firstIdx = lo;
+
+    /* Last row whose vertical midpoint is inside the viewport */
+    lo = firstIdx;
+    hi = n - 1;
+    while (lo < hi) {
+      var mid2 = (lo + hi + 1) >> 1;
+      if (rowMeta[mid2].top <= viewBot) lo = mid2;
+      else hi = mid2 - 1;
+    }
+    var lastIdx = lo;
+
+    var mFirst = rowMeta[firstIdx];
+    var mLast = rowMeta[lastIdx];
+    if (!mFirst || !mLast) return;
+
+    var label = mFirst.monthLong === mLast.monthLong
+      ? mFirst.monthLong
+      : mFirst.monthShort + ' – ' + mLast.monthShort;
+    var key = 'r:' + label;
+    if (key === lastMetaKey) return;
+    lastMetaKey = key;
+
+    if (ui.moDot) ui.moDot.hidden = true;
+    if (ui.moName) ui.moName.textContent = label;
+    if (ui.moSea) ui.moSea.textContent = '';
   }
 
   function updateTodayButton() {
@@ -910,7 +943,7 @@
     }
 
     highlightedIndex = -1;
-    lastScrollIdx = -1;
+    lastMetaKey = '';
     ui.list.innerHTML = rowsHtml;
     ui.hlTag = document.getElementById('hlTag');
     ui.strip.innerHTML = barsHtml;
@@ -1100,6 +1133,7 @@
       if (prevRow) prevRow.classList.remove('hl');
       highlightedIndex = -1;
     }
+    if (scrubIndex < 0) updateScrollMonth();
   }
 
   /* ---------- Long-Press Contextual Week Peek (Android Muscle Memory) ---------- */
