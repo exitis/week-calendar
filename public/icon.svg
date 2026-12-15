@@ -1,9 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
   <defs>
     <!-- Warm Obsidian matte canvas with subtle top studio sheen -->
-    <radialGradient id="bg-glow" cx="50%" cy="18%" r="85%">
-      <stop offset="0%" stop-color="#2B2A27"/>
-      <stop offset="55%" stop-color="#1D1D1B"/>
+    <radialGradient id="bg-glow" cx="50%" cy="22%" r="82%">
+      <stop offset="0%" stop-color="#282724"/>
+      <stop offset="55%" stop-color="#1C1C1A"/>
       <stop offset="100%" stop-color="#141412"/>
     </radialGradient>
 
@@ -28,50 +28,42 @@
     </linearGradient>
 
     <!-- Soft elevation shadow beneath the Warm Stone tile -->
-    <filter id="card-shadow" x="-15%" y="-12%" width="130%" height="135%">
-      <feDropShadow dx="0" dy="22" stdDeviation="24" flood-color="#000000" flood-opacity="0.48"/>
+    <filter id="card-shadow" x="-18%" y="-15%" width="136%" height="140%">
+      <feDropShadow dx="0" dy="16" stdDeviation="18" flood-color="#000000" flood-opacity="0.46"/>
     </filter>
 
     <!-- Subtle recessed shadow around top tabs -->
     <filter id="tab-shadow" x="-25%" y="-15%" width="150%" height="145%">
-      <feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#181816" flood-opacity="0.22"/>
+      <feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#181816" flood-opacity="0.22"/>
     </filter>
   </defs>
 
-  <!-- Full-bleed Warm Obsidian background (Android Adaptive Icon safe) -->
+  <!-- Full-bleed Warm Obsidian background (edge-to-edge for Android Adaptive Icon masks) -->
   <rect width="1024" height="1024" fill="url(#bg-glow)"/>
 
-  <!-- Centered Warm Stone rounded calendar tile (within Android 66% safe zone) -->
+  <!-- Centered Warm Stone calendar tile scaled cleanly inside Android's 66/108 adaptive safe zone -->
   <g filter="url(#card-shadow)">
-    <rect x="204" y="204" width="616" height="616" rx="126" fill="url(#card-fill)"/>
-    <!-- Crisp subtle inner rim highlight -->
-    <rect x="206" y="206" width="612" height="612" rx="124" fill="none" stroke="#FFFFFF" stroke-opacity="0.65" stroke-width="4"/>
+    <rect x="292" y="302" width="440" height="440" rx="90" fill="url(#card-fill)"/>
+    <rect x="294" y="304" width="436" height="436" rx="88" fill="none" stroke="#FFFFFF" stroke-opacity="0.65" stroke-width="3"/>
   </g>
 
   <!-- Two clean top binding slots + sculptural Warm Stone tabs -->
-  <rect x="326" y="196" width="54" height="66" rx="16" fill="#2A2926" fill-opacity="0.22"/>
-  <rect x="644" y="196" width="54" height="66" rx="16" fill="#2A2926" fill-opacity="0.22"/>
+  <rect x="379" y="296" width="38" height="48" rx="12" fill="#2A2926" fill-opacity="0.22"/>
+  <rect x="607" y="296" width="38" height="48" rx="12" fill="#2A2926" fill-opacity="0.22"/>
 
   <g filter="url(#tab-shadow)">
-    <rect x="330" y="172" width="46" height="84" rx="14" fill="url(#tab-fill)"/>
-    <rect x="648" y="172" width="46" height="84" rx="14" fill="url(#tab-fill)"/>
+    <rect x="382" y="278" width="32" height="60" rx="10" fill="url(#tab-fill)"/>
+    <rect x="610" y="278" width="32" height="60" rx="10" fill="url(#tab-fill)"/>
   </g>
 
   <!-- 7-day minimal week rhythm bars: 6 muted Warm Stone gray + 1 tall Warm Amber (Today) -->
   <g>
-    <!-- Day 1 -->
-    <rect x="296" y="434" width="34" height="196" rx="17" fill="#C9C4B9"/>
-    <!-- Day 2 -->
-    <rect x="362" y="434" width="34" height="196" rx="17" fill="#C9C4B9"/>
-    <!-- Day 3 -->
-    <rect x="428" y="434" width="34" height="196" rx="17" fill="#C9C4B9"/>
-    <!-- Day 4 (Today — focal anchor) -->
-    <rect x="495" y="384" width="34" height="296" rx="17" fill="url(#today-bar)"/>
-    <!-- Day 5 -->
-    <rect x="562" y="434" width="34" height="196" rx="17" fill="#C9C4B9"/>
-    <!-- Day 6 -->
-    <rect x="628" y="434" width="34" height="196" rx="17" fill="#C9C4B9"/>
-    <!-- Day 7 -->
-    <rect x="694" y="434" width="34" height="196" rx="17" fill="#C9C4B9"/>
+    <rect x="358" y="466" width="24" height="140" rx="12" fill="#C9C4B9"/>
+    <rect x="405" y="466" width="24" height="140" rx="12" fill="#C9C4B9"/>
+    <rect x="452" y="466" width="24" height="140" rx="12" fill="#C9C4B9"/>
+    <rect x="500" y="430" width="24" height="212" rx="12" fill="url(#today-bar)"/>
+    <rect x="548" y="466" width="24" height="140" rx="12" fill="#C9C4B9"/>
+    <rect x="595" y="466" width="24" height="140" rx="12" fill="#C9C4B9"/>
+    <rect x="642" y="466" width="24" height="140" rx="12" fill="#C9C4B9"/>
   </g>
 </svg>
