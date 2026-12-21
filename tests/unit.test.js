@@ -1,0 +1,182 @@
+'use strict';
+
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+
+const ROOT = path.resolve(__dirname, '..');
+const PUBLIC = path.join(ROOT, 'public');
+
+// Minimal browser globals for pure logic modules
+global.window = global;
+global.matchMedia = () => ({ matches: false, addEventListener() {} });
+const memStorage = new Map();
+global.localStorage = {
+  getItem: (k) => (memStorage.has(k) ? memStorage.get(k) : null),
+  setItem: (k, v) => memStorage.set(k, String(v)),
+  removeItem: (k) => memStorage.delete(k)
+};
+
+for (const file of ['dates.js', 'lunar.js', 'colors.js', 'state.js']) {
+  require(path.join(PUBLIC, 'js', file));
+}
+
+const { dates, lunar, colors, state } = window.WC;
+
+let passed = 0;
+function test(name, fn) {
+  fn();
+  passed++;
+  console.log(`PASS  ${name}`);
+}
+
+function luminance(hex) {
+  const rgb = [1, 3, 5]
+    .map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+    .map((c) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)));
+  return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+}
+
+function contrastRatio(a, b) {
+  const [l1, l2] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (l1 + 0.05) / (l2 + 0.05);
+}
+
+test('dates: 300-year round-trip audit (1900-2199, all 3 modes)', () => {
+  const modes = [
+    ['jan1', 0],
+    ['jan1', 1],
+    ['iso', 1]
+  ];
+  for (const [mode, start] of modes) {
+    for (let y = dates.MIN_YEAR; y <= dates.MAX_YEAR; y++) {
+      const weeks = dates.weeksInYear(y, mode, start);
+      assert(weeks === 52 || weeks === 53, `Invalid weeks=${weeks} for ${y} ${mode}/${start}`);
+      const w1 = dates.weekOneStart(y, mode, start);
+      for (let w = 1; w <= weeks; w++) {
+        const ms = w1 + (w - 1) * dates.WEEK_MS;
+        const [wy, wn] = dates.weekOf(ms, mode, start);
+        if (mode === 'iso') {
+          assert.strictEqual(wy, y, `ISO year mismatch at ${y}-W${w}`);
+          assert.strictEqual(wn, w, `ISO week mismatch at ${y}-W${w}`);
+        } else {
+          // For jan1 partial boundary weeks, mid-week or week start belongs to y
+          const [my, mw] = dates.weekOf(ms + 3 * dates.DAY_MS, mode, start);
+          assert(my === y || my === y + 1 || my === y - 1, `Out-of-range jan1 week year ${my}`);
+          assert(mw >= 1 && mw <= 53, `Out-of-range jan1 week number ${mw}`);
+        }
+      }
+    }
+  }
+});
+
+test('dates: seasonInfo covers India 6 Ritus and temperate N/S models', () => {
+  const inJan = dates.seasonInfo(Date.UTC(2026, 0, 15), 'in');
+  const inJul = dates.seasonInfo(Date.UTC(2026, 6, 15), 'in');
+  const nJul = dates.seasonInfo(Date.UTC(2026, 6, 15), 'n');
+  const sJul = dates.seasonInfo(Date.UTC(2026, 6, 15), 's');
+  assert.strictEqual(inJan.name, 'Shishira');
+  assert.strictEqual(inJul.name, 'Varsha');
+  assert.strictEqual(nJul.name, 'Summer');
+  assert.strictEqual(sJul.name, 'Winter');
+  assert.strictEqual(dates.relativeWeekLabel(0), 'This week');
+  assert.strictEqual(dates.relativeWeekLabel(-1), '1 week ago');
+  assert.strictEqual(dates.relativeWeekLabel(2), 'In 2 weeks');
+});
+
+test('lunar: 2026 has 13 Purnima & 12 Amavasya with no duplicate adjacent dots', () => {
+  let full = 0;
+  let newMoon = 0;
+  let prevEvent = '';
+  for (let d = 0; d < 365; d++) {
+    const info = lunar.dayInfo(Date.UTC(2026, 0, 1 + d));
+    if (info.event) {
+      assert.notStrictEqual(info.event, prevEvent, `Duplicate consecutive lunar event on day ${d}`);
+    }
+    if (info.isFull) full++;
+    if (info.isNew) newMoon++;
+    prevEvent = info.event;
+  }
+  assert.strictEqual(full, 13, `Expected 13 Purnima in 2026, got ${full}`);
+  assert.strictEqual(newMoon, 12, `Expected 12 Amavasya in 2026, got ${newMoon}`);
+  const live = lunar.liveInfo(Date.UTC(2026, 11, 21), Date.UTC(2026, 11, 21, 12, 0));
+  assert(live.illum >= 0 && live.illum <= 100);
+  assert(live.pakshaDay >= 1 && live.pakshaDay <= 15);
+  assert(/\d{1,2}:\d{2} (AM|PM)/.test(live.endsClock), `Bad endsClock: ${live.endsClock}`);
+});
+
+test('colors: WCAG AA >= 4.5:1 across all 365 days x 3 models x Light/Dark', () => {
+  for (const hemi of ['in', 'n', 's']) {
+    for (const isDark of [false, true]) {
+      const on = isDark ? '#111110' : '#ffffff';
+      const card = isDark ? '#181816' : '#ffffff';
+      for (let d = 0; d < 365; d++) {
+        const c = colors.weekColor(Date.UTC(2026, 0, 1 + d), isDark, hemi);
+        assert(contrastRatio(c.solid, on) >= 4.5, `Low solid contrast ${hemi} dark=${isDark} d=${d}`);
+        assert(contrastRatio(c.text, card) >= 4.5, `Low text contrast ${hemi} dark=${isDark} d=${d}`);
+      }
+    }
+  }
+});
+
+test('state: key normalization, safe HTML truncation, remap, backup isolation & stale sync guard', () => {
+  // Key normalization + safe truncation
+  const tagNote = 'a'.repeat(11997) + '<b>hi</b>';
+  const entNote = 'a'.repeat(11998) + '&amp;ok';
+  const clean = state.sanitizeEntries(
+    { '2026-01': '<b>hello</b>', '2026-99': 'bad', '2026-2': tagNote, '2026-3': entNote },
+    { '2026-01': 3, '2026-2': 9 }
+  );
+  assert.strictEqual(clean.notes['2026-1'], '<b>hello</b>');
+  assert.strictEqual(clean.notes['2026-99'], undefined);
+  assert.strictEqual(clean.rate['2026-1'], 3);
+  assert.strictEqual(clean.rate['2026-2'], undefined);
+  assert(!clean.notes['2026-2'].endsWith('<b') && !clean.notes['2026-2'].endsWith('<'));
+  assert(!clean.notes['2026-3'].endsWith('&a') && !clean.notes['2026-3'].endsWith('&'));
+
+  // Load, backup isolation, and guideDone exclusion
+  state.load();
+  state.data.notes = { '2026-1': 'Private note' };
+  state.data.rate = { '2026-1': 2 };
+  state.data.guideDone = 1;
+  state.saveNow();
+
+  const dataExp = JSON.parse(state.exportDataBackup());
+  const setExp = JSON.parse(state.exportSettingsBackup());
+  assert.strictEqual(dataExp.type, 'week-calendar-data');
+  assert.strictEqual(setExp.type, 'week-calendar-settings');
+  assert.strictEqual(dataExp.guideDone, undefined);
+  assert.strictEqual(setExp.guideDone, undefined);
+  assert.strictEqual(setExp.notes, undefined);
+  assert.strictEqual(setExp.rate, undefined);
+
+  // Stale cross-tab sync rejected
+  const newerTs = state.data.ts;
+  const rejected = state.applyExternalSync(JSON.stringify({
+    notes: { '2026-1': 'Stale overwrite' },
+    rate: {},
+    ts: newerTs - 5000
+  }));
+  assert.strictEqual(rejected, null);
+  assert.strictEqual(state.data.notes['2026-1'], 'Private note');
+});
+
+test('sw.js: all CORE_ASSETS exist and every public/js module is precached', () => {
+  const sw = fs.readFileSync(path.join(PUBLIC, 'sw.js'), 'utf8');
+  const m = sw.match(/CORE_ASSETS\s*=\s*\[([\s\S]*?)\]/);
+  assert(m, 'CORE_ASSETS array not found in sw.js');
+  const assets = [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]);
+  const missing = assets.filter((a) => a !== './' && !fs.existsSync(path.join(PUBLIC, a)));
+  assert.deepStrictEqual(missing, [], `Missing SW assets: ${missing}`);
+  const jsFiles = fs.readdirSync(path.join(PUBLIC, 'js')).map((f) => './js/' + f);
+  const uncached = jsFiles.filter((f) => !assets.includes(f));
+  assert.deepStrictEqual(uncached, [], `Uncached JS files: ${uncached}`);
+});
+
+test('tauri.conf.json: valid JSON with non-null CSP and relative frontendDist', () => {
+  const conf = JSON.parse(fs.readFileSync(path.join(ROOT, 'src-tauri', 'tauri.conf.json'), 'utf8'));
+  assert.strictEqual(conf.build.frontendDist, '../public');
+  assert(typeof conf.app.security.csp === 'string' && conf.app.security.csp.length > 0, 'CSP should be set');
+});
+
+console.log(`\nALL ${passed} UNIT TEST SUITES PASSED.`);

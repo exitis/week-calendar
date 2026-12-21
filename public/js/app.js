@@ -52,6 +52,7 @@
   var todayBtnAt = null;
   var pendingSync = null;
   var rowMeta = [];
+  var rowEls = [];
   var lastMetaKey = '';
 
   var ui = {};
@@ -102,10 +103,10 @@
     return clean.innerHTML;
   }
 
-  function noteToPlainText(raw) {
-    if (!raw) return '';
+  function textFromCleanHtml(cleanHtml) {
+    if (!cleanHtml) return '';
     var tmp = document.createElement('div');
-    tmp.innerHTML = sanitizeNoteHtml(raw)
+    tmp.innerHTML = cleanHtml
       .replace(/<br\s*\/?>/gi, ' · ')
       .replace(/<\/(li|p|div)>/gi, ' · ')
       .replace(/<li[^>]*>/gi, ' · ');
@@ -115,6 +116,50 @@
       .replace(/^\s*·\s*|\s*·\s*$/g, '')
       .replace(/\s+/g, ' ')
       .trim();
+  }
+
+  function noteToPlainText(raw) {
+    if (!raw) return '';
+    return textFromCleanHtml(sanitizeNoteHtml(raw));
+  }
+
+  /* Trim excess characters from a contenteditable element while preserving b/i/s/ul/ol formatting */
+  function truncateElementToPlainLength(rootEl, maxChars) {
+    var remaining = maxChars;
+    function walk(node) {
+      if (node.nodeType === 3) {
+        var val = node.nodeValue || '';
+        if (remaining <= 0) {
+          node.nodeValue = '';
+          return false;
+        }
+        if (val.length > remaining) {
+          node.nodeValue = val.slice(0, remaining);
+          remaining = 0;
+          return true;
+        }
+        remaining -= val.length;
+        return val.length > 0;
+      }
+      if (node.nodeType !== 1) return false;
+      var kept = false;
+      for (var i = 0; i < node.childNodes.length; ) {
+        var child = node.childNodes[i];
+        if (remaining <= 0 && child.nodeType === 1) {
+          node.removeChild(child);
+          continue;
+        }
+        var childKept = walk(child);
+        if (!childKept && child.nodeType === 1 && child.tagName !== 'BR') {
+          node.removeChild(child);
+          continue;
+        }
+        if (childKept) kept = true;
+        i++;
+      }
+      return kept;
+    }
+    walk(rootEl);
   }
 
   var ICON_LIST = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="9" y1="6" x2="20" y2="6"/><line x1="9" y1="12" x2="20" y2="12"/><line x1="9" y1="18" x2="20" y2="18"/><circle cx="4.5" cy="6" r="1.2" fill="currentColor" stroke="none"/><circle cx="4.5" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="4.5" cy="18" r="1.2" fill="currentColor" stroke="none"/></svg>';
@@ -127,9 +172,16 @@
     return stateTxt;
   }
 
+  function updateNoteStatus(statusEl, plain, isSaving) {
+    if (!statusEl) return;
+    var txt = plain || '';
+    statusEl.textContent = formatNoteStatus(txt, !!isSaving);
+    statusEl.classList.toggle('warn', txt.length >= 9000);
+  }
+
   function renderRichNoteHtml(id, placeholder, rawVal) {
     var htmlVal = sanitizeNoteHtml(rawVal);
-    var plain = noteToPlainText(rawVal);
+    var plain = textFromCleanHtml(htmlVal);
     return (
       '<div class="note-card">' +
         '<div class="note-tb" role="toolbar" aria-label="Note formatting">' +
@@ -234,12 +286,16 @@
           } else if (!plainNow && existingList) {
             editorEl.innerHTML = '';
             placeCaretInside(editorEl);
+            updateNoteStatus(statusEl, '', false);
+            onChange('', '');
           } else {
             try { document.execCommand(cmd, false, null); } catch (err) {}
             if (!editorEl.querySelector(tag) && !plainNow) {
               editorEl.innerHTML = '<' + tag + '><li><br></li></' + tag + '>';
               var li2 = editorEl.querySelector('li');
               if (li2) placeCaretInside(li2);
+            } else {
+              editorEl.dispatchEvent(new Event('input', { bubbles: true }));
             }
           }
           syncCmdState();
@@ -274,23 +330,24 @@
 
     editorEl.addEventListener('input', function () {
       var hasList = !!editorEl.querySelector('ul, ol');
-      var plain = noteToPlainText(editorEl.innerHTML);
+      var clean = sanitizeNoteHtml(editorEl.innerHTML);
+      var plain = textFromCleanHtml(clean);
       if (plain.length > MAX_NOTE_CHARS) {
-        editorEl.textContent = plain.slice(0, MAX_NOTE_CHARS);
+        truncateElementToPlainLength(editorEl, MAX_NOTE_CHARS);
         placeCaretInside(editorEl);
-        plain = noteToPlainText(editorEl.innerHTML);
+        clean = sanitizeNoteHtml(editorEl.innerHTML);
+        plain = textFromCleanHtml(clean);
         showToast('Note limit is ' + MAX_NOTE_CHARS.toLocaleString() + ' characters per week.');
       }
-      var clean = plain ? sanitizeNoteHtml(editorEl.innerHTML) : '';
-      if (!plain && !hasList && editorEl.innerHTML) editorEl.innerHTML = '';
-      if (statusEl) {
-        statusEl.textContent = formatNoteStatus(plain, true);
-        statusEl.classList.toggle('warn', plain.length >= 9000);
+      if (!plain) {
+        clean = '';
+        if (!hasList && editorEl.innerHTML) editorEl.innerHTML = '';
       }
-      onChange(clean);
+      updateNoteStatus(statusEl, plain, true);
+      onChange(clean, plain);
       clearTimeout(saveFeedbackTimer);
       saveFeedbackTimer = setTimeout(function () {
-        if (statusEl) statusEl.textContent = formatNoteStatus(plain, false);
+        updateNoteStatus(statusEl, plain, false);
       }, 420);
       syncCmdState();
     });
@@ -302,7 +359,7 @@
       clearTimeout(saveFeedbackTimer);
       var plain = noteToPlainText(editorEl.innerHTML);
       if (!plain) editorEl.innerHTML = '';
-      if (statusEl) { statusEl.textContent = formatNoteStatus(plain, false); statusEl.classList.toggle('warn', plain.length >= 9000); }
+      updateNoteStatus(statusEl, plain, false);
       if (card) {
         card.querySelectorAll('.fmt-btn').forEach(function (b) {
           b.classList.remove('on');
@@ -314,11 +371,14 @@
   }
 
   var activeFocusNote = null;
+  var activeFocusNoteClose = null;
+  var FOCUS_TRAP_SEL = 'button:not([disabled]), textarea:not([disabled]), [contenteditable="true"], input:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
   function openFocusNote(opts) {
     if (activeFocusNote) return;
     var srcEditor = opts.editorEl;
     var srcStatus = opts.statusEl;
+    var prevFocus = document.activeElement;
     var titleText = opts.title || 'Week Notes';
     var placeholder = srcEditor.getAttribute('data-ph') || 'Write your notes…';
     var initialHtml = sanitizeNoteHtml(typeof opts.getRawHtml === 'function' ? opts.getRawHtml() : srcEditor.innerHTML);
@@ -340,18 +400,37 @@
     var nfEd = ov.querySelector('#nf-ed');
     var nfSt = ov.querySelector('#nf-ed-st');
 
-    function syncBack(val) {
+    var syncTimer = 0;
+    var pendingSyncVal = null;
+
+    function flushSyncBack(val, plainOpt) {
+      clearTimeout(syncTimer);
+      syncTimer = 0;
+      pendingSyncVal = null;
       var clean = val ? sanitizeNoteHtml(val) : '';
+      var plain = plainOpt !== undefined ? plainOpt : textFromCleanHtml(clean);
       srcEditor.innerHTML = clean;
-      var plain = noteToPlainText(clean);
-      if (srcStatus) {
-        srcStatus.textContent = formatNoteStatus(plain, false);
-        srcStatus.classList.toggle('warn', plain.length >= 9000);
-      }
-      if (opts.onChange) opts.onChange(clean);
+      updateNoteStatus(srcStatus, plain, false);
+      if (opts.onChange) opts.onChange(clean, plain);
     }
 
-    bindRichNote(nfEd, nfSt, syncBack, null, true);
+    function scheduleSyncBack(clean, plain) {
+      pendingSyncVal = { clean: clean, plain: plain };
+      clearTimeout(syncTimer);
+      syncTimer = setTimeout(function () {
+        if (!pendingSyncVal) return;
+        var p = pendingSyncVal;
+        pendingSyncVal = null;
+        syncTimer = 0;
+        srcEditor.innerHTML = p.clean;
+        updateNoteStatus(srcStatus, p.plain, false);
+        if (opts.onChange) opts.onChange(p.clean, p.plain);
+      }, 160);
+    }
+
+    bindRichNote(nfEd, nfSt, function (clean, plain) {
+      scheduleSyncBack(clean, plain);
+    }, null, true);
 
     var closing = false;
     var focusTimer = 0;
@@ -360,10 +439,19 @@
       closing = true;
       clearTimeout(focusTimer);
       activeFocusNote = null;
+      activeFocusNoteClose = null;
       document.removeEventListener('keydown', onFocusKey, true);
-      syncBack(nfEd.innerHTML);
+      if (pendingSyncVal) {
+        var pv = pendingSyncVal;
+        flushSyncBack(pv.clean, pv.plain);
+      } else {
+        flushSyncBack(nfEd.innerHTML);
+      }
       store.saveNow();
       if (opts.onBlur) opts.onBlur();
+      if (prevFocus && prevFocus.focus && document.contains(prevFocus)) {
+        prevFocus.focus({ preventScroll: true });
+      }
       if (gestures.prefersReducedMotion()) {
         ov.remove();
         return;
@@ -378,13 +466,31 @@
       );
     }
 
+    function trapFocusTab(e) {
+      var list = cardEl.querySelectorAll(FOCUS_TRAP_SEL);
+      if (!list.length) return;
+      var first = list[0];
+      var last = list[list.length - 1];
+      if (e.shiftKey && (document.activeElement === first || document.activeElement === cardEl)) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+
     function onFocusKey(e) {
       if (e.key === 'Escape') {
         e.stopPropagation();
         e.preventDefault();
         closeFocus();
+      } else if (e.key === 'Tab') {
+        trapFocusTab(e);
       }
     }
+
+    activeFocusNoteClose = closeFocus;
 
     ov.addEventListener('click', function (e) {
       if (e.target === ov || e.target.closest('#nf-done')) closeFocus();
@@ -413,6 +519,8 @@
   WC.richNote = {
     sanitize: sanitizeNoteHtml,
     toPlainText: noteToPlainText,
+    textFromCleanHtml: textFromCleanHtml,
+    updateStatus: updateNoteStatus,
     renderHtml: renderRichNoteHtml,
     bind: bindRichNote,
     openFocus: openFocusNote
@@ -532,8 +640,36 @@
     isDark = S.theme === 'auto' ? darkQuery.matches : S.theme === 'dark';
     document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
     var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.content = isDark ? '#121210' : '#f7f5f0';
+    if (meta) meta.content = isDark ? '#0c0c0b' : '#f4f2ec';
+    if (window.AndroidBridge && typeof window.AndroidBridge.setTheme === 'function') {
+      try { window.AndroidBridge.setTheme(isDark); } catch (e) {}
+    }
   }
+
+  /* Android hardware/gesture back priority handler (returns true if consumed) */
+  WC.handleBack = function () {
+    if (WC.walkthrough && WC.walkthrough.closeActive()) {
+      return true;
+    }
+    if (activeFocusNoteClose) {
+      activeFocusNoteClose();
+      return true;
+    }
+    var activeSheet = WC.sheet && WC.sheet.getActiveOverlay();
+    if (activeSheet) {
+      activeSheet.shut(true, true);
+      return true;
+    }
+    if (peekState) {
+      closePeek();
+      return true;
+    }
+    if (activeTab === 1) {
+      switchTab(0);
+      return true;
+    }
+    return false;
+  };
 
   function applyStateTransition(opts) {
     var structure = !!(opts && opts.structure);
@@ -590,15 +726,17 @@
       syncHomeRating();
       var homeNote = document.getElementById('hn');
       if (homeNote && document.activeElement !== homeNote) {
-        homeNote.innerHTML = sanitizeNoteHtml(S.notes[key] || '');
-        var homeSt = document.getElementById('hn-st');
-        if (homeSt) homeSt.textContent = noteToPlainText(S.notes[key] || '') ? 'Saved' : 'Auto-saves';
+        var cleanHome = sanitizeNoteHtml(S.notes[key] || '');
+        homeNote.innerHTML = cleanHome;
+        updateNoteStatus(document.getElementById('hn-st'), textFromCleanHtml(cleanHome), false);
       }
     }
   }
 
-  function setNote(key, value) {
-    if (noteToPlainText(value)) S.notes[key] = sanitizeNoteHtml(value);
+  function setNote(key, value, plainOpt, isSanitized) {
+    var clean = value ? (isSanitized ? value : sanitizeNoteHtml(value)) : '';
+    var plain = plainOpt !== undefined ? plainOpt : textFromCleanHtml(clean);
+    if (plain) S.notes[key] = clean;
     else delete S.notes[key];
     store.save();
     syncWeek(key);
@@ -748,15 +886,15 @@
   }
 
   function getRowEl(idx) {
-    /* First child of #list is #hlTag; week rows start at index 1 */
-    return ui.list ? ui.list.children[idx + 1] : null;
+    return rowEls[idx] || null;
   }
 
   function cacheRowGeometry() {
+    rowEls = ui.list ? Array.prototype.slice.call(ui.list.querySelectorAll('.row')) : [];
     ui.curRow = ui.list.querySelector('.cur');
     curRowCenter = ui.curRow ? gestures.centerTop(ui.curRow, ui.list) : null;
     for (var i = 0; i < rowMeta.length; i++) {
-      var el = getRowEl(i);
+      var el = rowEls[i];
       if (el) {
         rowMeta[i].top = el.offsetTop + el.offsetHeight * 0.5;
         rowMeta[i].rowTop = el.offsetTop;
@@ -1040,7 +1178,7 @@
     bindRichNote(
       document.getElementById('hn'),
       document.getElementById('hn-st'),
-      function (val) { setNote(currentKey, val); },
+      function (val, plain) { setNote(currentKey, val, plain, true); },
       dayCheck,
       false,
       function () { return 'Week ' + curWeek + ' · Notes'; },
@@ -1065,17 +1203,18 @@
   }
 
   function revealWeek(year, weekNum) {
-    if (year !== viewYear) {
+    var switchedYear = year !== viewYear;
+    if (switchedYear) {
       viewYear = year;
-      renderYearGrid(true);
+      renderYearGrid(false);
     }
     var row = getRowEl(weekNum - 1);
     if (!row || !ui.list) return;
     var top = row.offsetTop;
     var scrollTop = ui.list.scrollTop;
     var height = ui.list.clientHeight;
-    if (top < scrollTop + 14 || top + row.offsetHeight > scrollTop + height - 14) {
-      gestures.glide(ui.list, gestures.centerTop(row, ui.list), DUR_LONG);
+    if (switchedYear || top < scrollTop + 14 || top + row.offsetHeight > scrollTop + height - 14) {
+      gestures.glide(ui.list, gestures.centerTop(row, ui.list), switchedYear ? 0 : DUR_LONG);
     }
   }
 
@@ -1431,9 +1570,11 @@
       }
     });
 
-    /* Pager pan excluding scrubber strip and mouse textarea drags */
+    /* Pager pan excluding scrubber strip, mouse textarea drags, and Android 24px edge back zone */
     gestures.pan(ui.pager, {
       ok: function (e) {
+        var vw = window.innerWidth || document.documentElement.clientWidth || 0;
+        if (e.pointerType === 'touch' && vw > 0 && (e.clientX < 24 || e.clientX > vw - 24)) return false;
         return !e.target.closest('#st') && !(e.pointerType === 'mouse' && e.target.closest('textarea, [contenteditable="true"], .note-card'));
       },
       dir: function (dx, dy) { return Math.abs(dy) > Math.abs(dx) ? '' : 'x'; },
@@ -1535,5 +1676,6 @@
   renderAll(true);
   bindGlobalEvents();
   registerOfflineWorker();
+  if (WC.walkthrough) WC.walkthrough.maybeAutoShow({ appEl: appEl });
   setInterval(dayCheck, 6e4);
 })(window);

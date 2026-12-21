@@ -174,10 +174,12 @@
 
     function onDragStart(x, y, target) {
       if (isEditableTarget(target)) return;
+      var vw = window.innerWidth || document.documentElement.clientWidth || 0;
       drag = {
         x: x,
         y: y,
         onHeader: !!(target && target.closest('.sh-top')),
+        edgeStart: vw > 0 && (x < 24 || x > vw - 24),
         mode: '',
         act: '',
         curY: 0,
@@ -194,7 +196,7 @@
 
       if (!drag.mode) {
         if (Math.abs(dx) < 7 && Math.abs(dy) < 7) return;
-        if (overlay.h && Math.abs(dx) > Math.abs(dy)) {
+        if (overlay.h && !drag.edgeStart && Math.abs(dx) > Math.abs(dy)) {
           drag.mode = 'x';
         } else {
           var canScroll = bodyEl.scrollHeight > bodyEl.clientHeight + 2;

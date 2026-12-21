@@ -213,10 +213,10 @@
     }
 
     function updateBody(dir) {
-      noteEl.innerHTML = WC.richNote.sanitize(S.notes[key] || '');
+      var clean = WC.richNote.sanitize(S.notes[key] || '');
+      noteEl.innerHTML = clean;
       noteEl.setAttribute('data-ph', 'What matters most in Week ' + weekNum + '? Capture your focus, small wins, or reflections…');
-      var stEl = $('nt-st');
-      if (stEl) stEl.textContent = WC.richNote.toPlainText(S.notes[key] || '') ? 'Saved' : 'Auto-saves';
+      WC.richNote.updateStatus($('nt-st'), WC.richNote.textFromCleanHtml(clean), false);
       syncRatingButtons();
       syncSlideFade(bodyWrap, dir, 14);
     }
@@ -299,9 +299,9 @@
     }
 
     overlay.syncFromState = function () {
-      if (document.activeElement !== noteEl) noteEl.innerHTML = WC.richNote.sanitize(S.notes[key] || '');
-      var stEl = $('nt-st');
-      if (stEl) stEl.textContent = WC.richNote.toPlainText(S.notes[key] || '') ? 'Saved' : 'Auto-saves';
+      var clean = WC.richNote.sanitize(S.notes[key] || '');
+      if (document.activeElement !== noteEl) noteEl.innerHTML = clean;
+      WC.richNote.updateStatus($('nt-st'), WC.richNote.textFromCleanHtml(clean), false);
       syncRatingButtons();
       updateHeader(0);
       paintDays();
@@ -362,7 +362,7 @@
       }
     };
 
-    WC.richNote.bind(noteEl, $('nt-st'), function (val) { ctx.setNote(key, val); }, null, false, function () { return 'Week ' + weekNum + ' · Notes'; }, function () { return S.notes[key] || ''; });
+    WC.richNote.bind(noteEl, $('nt-st'), function (val, plain) { ctx.setNote(key, val, plain, true); }, null, false, function () { return 'Week ' + weekNum + ' · Notes'; }, function () { return S.notes[key] || ''; });
 
     overlay.addEventListener('click', function (e) {
       var btn = e.target.closest('button');

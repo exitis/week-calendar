@@ -1,12 +1,13 @@
-name: Android Debug APK
+name: Android ARM64 APK
 
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, feat/tauri-android-debug]
     paths:
       - 'public/**'
       - 'src-tauri/**'
+      - 'tests/**'
       - 'package.json'
       - '.github/workflows/android-debug.yml'
   pull_request:
@@ -14,11 +15,12 @@ on:
     paths:
       - 'public/**'
       - 'src-tauri/**'
+      - 'tests/**'
       - 'package.json'
       - '.github/workflows/android-debug.yml'
 
 jobs:
-  build-android-debug:
+  build-android-apk:
     runs-on: ubuntu-latest
 
     steps:
@@ -30,6 +32,11 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
+
+      - name: Verify JS syntax and run unit tests
+        run: |
+          for f in public/js/*.js public/sw.js; do node --check "$f"; done
+          npm run test:unit
 
       - name: Setup Java 17
         uses: actions/setup-java@v5
@@ -92,35 +99,56 @@ jobs:
             sed -i -E 's/#[0-9A-Fa-f]{6,8}/#F4F2EC/g' "$BG_XML"
           fi
 
+      # Builds an optimized release-profile ARM64 APK (add --target x86_64 for emulator testing)
       - name: Build lightweight ARM64 APK
         run: npx tauri android build --apk --target aarch64
 
       - name: Align, sign (v1+v2+v3), and verify APK
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           RAW_APK=$(find src-tauri/gen/android/app/build/outputs/apk -name "*.apk" | head -n 1)
           echo "Found APK: $RAW_APK"
 
-          keytool -genkeypair -v \
-            -keystore /tmp/dev-test.keystore \
-            -storepass android -keypass android \
-            -alias weekcaldev \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -dname "CN=WeekCalendar,O=Dev,C=IN"
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "Using persistent signing keystore from GitHub Secrets (safe for in-place upgrades)."
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > /tmp/signing.keystore
+            KS_PATH="/tmp/signing.keystore"
+            KS_PASS="$ANDROID_KEYSTORE_PASSWORD"
+            KEY_PASS="$ANDROID_KEY_PASSWORD"
+            KEY_ALIAS="$ANDROID_KEY_ALIAS"
+          else
+            echo "::warning::Using ephemeral dev keystore. Add ANDROID_KEYSTORE_* secrets for safe in-place phone upgrades."
+            keytool -genkeypair -v \
+              -keystore /tmp/dev-test.keystore \
+              -storepass android -keypass android \
+              -alias weekcaldev \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=WeekCalendar,O=Dev,C=IN"
+            KS_PATH="/tmp/dev-test.keystore"
+            KS_PASS="android"
+            KEY_PASS="android"
+            KEY_ALIAS="weekcaldev"
+          fi
 
           "$ANDROID_BUILD_TOOLS/zipalign" -P 16 -f 4 "$RAW_APK" /tmp/aligned.apk \
             || "$ANDROID_BUILD_TOOLS/zipalign" -p -f 4 "$RAW_APK" /tmp/aligned.apk
 
           "$ANDROID_BUILD_TOOLS/apksigner" sign \
-            --ks /tmp/dev-test.keystore \
-            --ks-pass pass:android \
-            --key-pass pass:android \
-            --ks-key-alias weekcaldev \
+            --ks "$KS_PATH" \
+            --ks-pass "pass:$KS_PASS" \
+            --key-pass "pass:$KEY_PASS" \
+            --ks-key-alias "$KEY_ALIAS" \
             --v1-signing-enabled true \
             --v2-signing-enabled true \
             --v3-signing-enabled true \
             --out week-calendar-arm64.apk \
             /tmp/aligned.apk
 
+          rm -f /tmp/signing.keystore /tmp/dev-test.keystore /tmp/aligned.apk
           "$ANDROID_BUILD_TOOLS/apksigner" verify --verbose week-calendar-arm64.apk
           "$ANDROID_BUILD_TOOLS/aapt2" dump badging week-calendar-arm64.apk | head -n 5
           ls -lh week-calendar-arm64.apk

@@ -8,11 +8,12 @@
 - `public/js/gestures.js`: unified `pan()` gesture engine with `pointercancel` safety, `glide()`, rubberband physics, and `prefers-reduced-motion`.
 - `public/js/sheet.js`: reusable modal bottom sheet, circular `Tab` focus trap, duplicate-overlay protection, and `rollText`.
 - `public/js/week-sheet.js`: week inspector/editor sheet with swipe carousel and live sync hook.
-- `public/js/settings-sheet.js`: settings toggles, backup export, two-step restore confirmation, and Done button.
-- `public/js/app.js`: shell mount, O(1) scrubber & scroll caching, targeted grid/current-week updates, unified `applyStateTransition()`, and midnight rollover.
+- `public/js/settings-sheet.js`: settings toggles, backup export, two-step restore confirmation, Done button, and walkthrough replay.
+- `public/js/walkthrough.js`: calm first-run & replayable 4-step interactive walkthrough overlay with focus trap and swipe navigation.
+- `public/js/app.js`: shell mount, O(1) scrubber & scroll caching, targeted grid/current-week updates, unified `applyStateTransition()`, `WC.handleBack()`, and midnight rollover.
 
 ## Conventions
-- Colour meaning is fixed: amber means *now*, season hues mean *when*, Okabe-Ito colours mean *rating*. Never reuse a channel for another meaning.
+- Colour meaning is fixed: neutral chrome for navigation/controls, `--ink`/slate spotlight for *now*, OKLCH season hues for *when*, Okabe-Ito colours for *rating*, and golden-amber/hollow dots for Purnima/Amavasya. Never reuse a channel for another meaning.
 - Always call `store.remapEntries(oldMode, oldStart)` when week numbering mode or week start day changes.
 - Respect `prefers-reduced-motion` in any new animation.
 - Keep all asset/script paths relative (`./...`) so the app stays portable across subpaths and `file://`.

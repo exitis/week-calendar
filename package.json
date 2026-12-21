@@ -5,7 +5,10 @@
   "scripts": {
     "tauri": "tauri",
     "android:init": "tauri android init --ci",
-    "android:build:debug": "tauri android build --debug --apk"
+    "android:build:debug": "tauri android build --debug --apk",
+    "test:unit": "node tests/unit.test.js",
+    "test:e2e": "python3 tests/e2e.py",
+    "test": "npm run test:unit && npm run test:e2e"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.0.0"
