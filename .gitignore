@@ -1,4 +1,5 @@
 node_modules/
+.venv-e2e/
 src-tauri/target/
 src-tauri/gen/
 *.apk
