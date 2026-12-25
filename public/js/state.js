@@ -23,6 +23,7 @@
     theme: 'auto',
     hemi: 'in',
     lunar: 1,
+    guideDone: 0,
     notes: {},
     rate: {},
     ts: 0,
@@ -51,6 +52,19 @@
     return yr + '-' + wn;
   }
 
+  /* Truncate raw HTML safely without cutting inside an open <tag> or &entity; */
+  function truncateHtmlSafe(str, maxLen) {
+    if (str.length <= maxLen) return str;
+    var cut = str.slice(0, maxLen);
+    var lastLt = cut.lastIndexOf('<');
+    var lastGt = cut.lastIndexOf('>');
+    if (lastLt > lastGt) cut = cut.slice(0, lastLt);
+    var lastAmp = cut.lastIndexOf('&');
+    var lastSemi = cut.lastIndexOf(';');
+    if (lastAmp > lastSemi && cut.length - lastAmp <= 10) cut = cut.slice(0, lastAmp);
+    return cut;
+  }
+
   function sanitizeEntries(rawNotes, rawRate) {
     var notes = {};
     var rate = {};
@@ -58,7 +72,7 @@
       Object.keys(rawNotes).forEach(function (k) {
         var norm = normalizeWeekKey(k);
         if (norm && typeof rawNotes[k] === 'string' && rawNotes[k].trim()) {
-          notes[norm] = rawNotes[k].length > 12000 ? rawNotes[k].slice(0, 12000) : rawNotes[k];
+          notes[norm] = truncateHtmlSafe(rawNotes[k], 12000);
         }
       });
     }
@@ -80,6 +94,7 @@
     if (VALID_THEMES.indexOf(target.theme) < 0) target.theme = 'auto';
     if (VALID_HEMI.indexOf(target.hemi) < 0) target.hemi = 'in';
     target.lunar = target.lunar === 0 || target.lunar === false ? 0 : 1;
+    target.guideDone = target.guideDone === 1 || target.guideDone === true ? 1 : 0;
   }
 
   function load() {
@@ -91,6 +106,7 @@
       if (saved.theme !== undefined) state.theme = saved.theme;
       if (saved.hemi !== undefined) state.hemi = saved.hemi;
       if (saved.lunar !== undefined) state.lunar = saved.lunar;
+      if (saved.guideDone !== undefined) state.guideDone = saved.guideDone;
       if (saved.notes !== undefined) state.notes = saved.notes;
       if (saved.rate !== undefined) state.rate = saved.rate;
       state.ts = Number(saved.ts) || 0;

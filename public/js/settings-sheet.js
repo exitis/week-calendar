@@ -60,8 +60,20 @@
     }
   }
 
+  function isAndroidWebView() {
+    return typeof navigator !== 'undefined' && /; wv\)/i.test(navigator.userAgent || '');
+  }
+
   function downloadJson(filename, jsonStr, onOk, onFail) {
     try {
+      if (window.AndroidBridge && typeof window.AndroidBridge.shareText === 'function') {
+        var shared = window.AndroidBridge.shareText(filename, jsonStr);
+        if (shared) { onOk('Share sheet opened — save your JSON backup.'); return; }
+      }
+      if (isAndroidWebView()) {
+        onFail('Direct download is unavailable in Android WebView — use Copy JSON.');
+        return;
+      }
       var blob = new Blob([jsonStr], { type: 'application/json' });
       var url = URL.createObjectURL(blob);
       var a = document.createElement('a');
@@ -239,6 +251,14 @@
                 '<div class="act-row"><button class="act-btn primary" id="set-apply">Apply settings</button></div>' +
               '</div>' +
             '</div>' +
+          '</div>' +
+        '</div>' +
+
+        /* Card 4: App Guide */
+        '<div class="set-card">' +
+          '<div class="set-row">' +
+            '<div class="set-lbl">App Guide<small>Seasons, ribbon scrubber, peek &amp; notes</small></div>' +
+            '<button class="act-btn" id="set-guide">Show guide</button>' +
           '</div>' +
         '</div>';
     }
@@ -449,6 +469,14 @@
         return;
       }
 
+      if (btn.id === 'set-guide') {
+        overlay.shut(false, true);
+        if (WC.walkthrough && typeof WC.walkthrough.open === 'function') {
+          setTimeout(function () { WC.walkthrough.open({ appEl: ctx.appEl }); }, 180);
+        }
+        return;
+      }
+
       if (btn.dataset.closeDr) {
         activeDrawer = '';
         resetPendingData();
@@ -520,7 +548,7 @@
           changedAppearance = false;
         }
 
-        store.remapEntries(oldMode, oldStart);
+        if (changedStructure) store.remapEntries(oldMode, oldStart);
         store.saveNow();
         ctx.applyStateTransition({ structure: changedStructure, appearance: changedAppearance });
         syncUI(false);
@@ -533,8 +561,8 @@
         downloadJson(
           'week-calendar-data-' + stamp + '.json',
           store.exportDataBackup(),
-          function () { ctx.showToast('Personal data JSON downloaded.'); },
-          function () { ctx.showToast('Download blocked — try Copy JSON.'); }
+          function (msg) { ctx.showToast(msg || 'Personal data JSON downloaded.'); },
+          function (msg) { ctx.showToast(msg || 'Download blocked — try Copy JSON.'); }
         );
         return;
       }
@@ -570,8 +598,8 @@
         downloadJson(
           'week-calendar-settings.json',
           store.exportSettingsBackup(),
-          function () { ctx.showToast('Settings preset downloaded.'); },
-          function () { ctx.showToast('Download blocked — try Copy JSON.'); }
+          function (msg) { ctx.showToast(msg || 'Settings preset downloaded.'); },
+          function (msg) { ctx.showToast(msg || 'Download blocked — try Copy JSON.'); }
         );
         return;
       }

@@ -1,0 +1,23 @@
+[package]
+name = "week-calendar"
+version = "1.0.0"
+description = "A calm, offline-first personal week calendar and focus tracker"
+authors = ["exitis"]
+edition = "2021"
+
+[lib]
+name = "week_calendar_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true

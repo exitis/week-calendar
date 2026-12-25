@@ -1,0 +1,163 @@
+name: Android ARM64 APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, feat/tauri-android-debug]
+    paths:
+      - 'public/**'
+      - 'src-tauri/**'
+      - 'tests/**'
+      - 'package.json'
+      - '.github/workflows/android-debug.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'public/**'
+      - 'src-tauri/**'
+      - 'tests/**'
+      - 'package.json'
+      - '.github/workflows/android-debug.yml'
+
+jobs:
+  build-android-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Verify JS syntax and run unit tests
+        run: |
+          for f in public/js/*.js public/sw.js; do node --check "$f"; done
+          npm run test:unit
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Pin stable Android SDK 36, Build Tools 36, and NDK 27 LTS
+        run: |
+          echo "y" | sdkmanager "ndk;27.2.12479018" "platforms;android-36" "build-tools;36.0.0"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          echo "ANDROID_BUILD_TOOLS=$ANDROID_HOME/build-tools/36.0.0" >> "$GITHUB_ENV"
+
+      - name: Configure Gradle Maven mirror
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat << 'EOF' > ~/.gradle/init.d/maven-mirror.gradle
+          allprojects {
+            buildscript {
+              repositories {
+                maven { url "https://maven-central.storage-download.googleapis.com/maven2" }
+              }
+            }
+            repositories {
+              maven { url "https://maven-central.storage-download.googleapis.com/maven2" }
+            }
+          }
+          EOF
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Initialize Tauri Android project, apply MainActivity insets, and pin SDK 36/35
+        run: |
+          npx tauri android init --ci
+          cp src-tauri/android/MainActivity.kt src-tauri/gen/android/app/src/main/java/io/github/exitis/weekcalendar/MainActivity.kt
+          GRADLE_FILE="src-tauri/gen/android/app/build.gradle.kts"
+          sed -i -E 's/compileSdk\s*=\s*[0-9]+/compileSdk = 36/g' "$GRADLE_FILE"
+          sed -i -E 's/targetSdk\s*=\s*[0-9]+/targetSdk = 35/g' "$GRADLE_FILE"
+          grep -E "compileSdk|targetSdk|minSdk" "$GRADLE_FILE" || true
+
+      - name: Generate app icons and set Warm Stone adaptive background
+        run: |
+          npx tauri icon public/icon.svg
+          BG_XML="src-tauri/gen/android/app/src/main/res/values/ic_launcher_background.xml"
+          if [ -f "$BG_XML" ]; then
+            sed -i -E 's/#[0-9A-Fa-f]{6,8}/#F4F2EC/g' "$BG_XML"
+          fi
+
+      # Builds an optimized release-profile ARM64 APK (add --target x86_64 for emulator testing)
+      - name: Build lightweight ARM64 APK
+        run: npx tauri android build --apk --target aarch64
+
+      - name: Align, sign (v1+v2+v3), and verify APK
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          RAW_APK=$(find src-tauri/gen/android/app/build/outputs/apk -name "*.apk" | head -n 1)
+          echo "Found APK: $RAW_APK"
+
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "Using persistent signing keystore from GitHub Secrets (safe for in-place upgrades)."
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > /tmp/signing.keystore
+            KS_PATH="/tmp/signing.keystore"
+            KS_PASS="$ANDROID_KEYSTORE_PASSWORD"
+            KEY_PASS="$ANDROID_KEY_PASSWORD"
+            KEY_ALIAS="$ANDROID_KEY_ALIAS"
+          else
+            echo "::warning::Using ephemeral dev keystore. Add ANDROID_KEYSTORE_* secrets for safe in-place phone upgrades."
+            keytool -genkeypair -v \
+              -keystore /tmp/dev-test.keystore \
+              -storepass android -keypass android \
+              -alias weekcaldev \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=WeekCalendar,O=Dev,C=IN"
+            KS_PATH="/tmp/dev-test.keystore"
+            KS_PASS="android"
+            KEY_PASS="android"
+            KEY_ALIAS="weekcaldev"
+          fi
+
+          "$ANDROID_BUILD_TOOLS/zipalign" -P 16 -f 4 "$RAW_APK" /tmp/aligned.apk \
+            || "$ANDROID_BUILD_TOOLS/zipalign" -p -f 4 "$RAW_APK" /tmp/aligned.apk
+
+          "$ANDROID_BUILD_TOOLS/apksigner" sign \
+            --ks "$KS_PATH" \
+            --ks-pass "pass:$KS_PASS" \
+            --key-pass "pass:$KEY_PASS" \
+            --ks-key-alias "$KEY_ALIAS" \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            --out week-calendar-arm64.apk \
+            /tmp/aligned.apk
+
+          rm -f /tmp/signing.keystore /tmp/dev-test.keystore /tmp/aligned.apk
+          "$ANDROID_BUILD_TOOLS/apksigner" verify --verbose week-calendar-arm64.apk
+          "$ANDROID_BUILD_TOOLS/aapt2" dump badging week-calendar-arm64.apk | head -n 5
+          ls -lh week-calendar-arm64.apk
+
+      - name: Upload signed APK artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: week-calendar-arm64.apk
+          path: week-calendar-arm64.apk
+          archive: false
+          if-no-files-found: error
+          

@@ -1,11 +1,12 @@
 [hidden] { display: none !important; }
 /*
- Week Calendar — Bias-Free Neutral Chrome + 3-Channel Semantic Rhythm Design System:
- - App Chrome (--chrome / --chrome-on): Pure neutral achromatic ink/chalk for tabs, buttons,
+ Week Calendar — Bias-Free Neutral Chrome + Semantic Rhythm Design System:
+ - App Chrome (--chrome / --chrome-on): Neutral Warm Stone / Obsidian ink/chalk for tabs, buttons,
    settings controls, and focus states so navigation never competes with calendar colours.
- - Semantic Channel 1 (--acc warm amber): Strictly "Now" (Today date pill, Current Week rail, Today badge).
+ - Semantic Channel 1 (--ink spotlight & --acc slate): Focus / "Now" cues (Today tile ring, active row rail).
  - Semantic Channel 2 (--s / --st OKLCH 6-Ritu / 4-Season): Strictly "When" (week badges, scrubber, progress).
  - Semantic Channel 3 (--r1 / --r2 / --r3 Okabe-Ito): Strictly "Rating" (week strip tint & rating buttons).
+ - Lunar Polarity: Filled golden-amber disc = Purnima (Full Moon); hollow ring = Amavasya (New Moon).
 */
 :root {
   --bg: #f4f2ec;
@@ -42,8 +43,6 @@
   --t2: .26s;
   --t3: .38s;
   box-sizing: border-box;
-  padding-top: env(safe-area-inset-top, 0px);
-  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 :root[data-theme="dark"] {
@@ -143,7 +142,7 @@ button {
   display: grid;
   grid-template-columns: 44px 1fr 44px;
   align-items: center;
-  padding: 6px 14px 0;
+  padding: calc(6px + env(safe-area-inset-top, 0px)) 14px 0;
 }
 .top-sp { width: 44px; height: 44px; }
 .brand {
@@ -233,7 +232,7 @@ button {
   flex-direction: column;
   overflow: hidden;
   padding-top: 6px;
-  padding-bottom: 12px;
+  padding-bottom: 4px;
 }
 
 /* ---------- Unified Week Detail Card (Shared by Current Week Tab & Week Sheet) ---------- */
@@ -647,7 +646,7 @@ textarea:focus { border-color: var(--chrome); }
 }
 .wh-days span {
   text-align: center;
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 700;
   letter-spacing: .04em;
   text-transform: uppercase;
@@ -753,14 +752,14 @@ textarea:focus { border-color: var(--chrome); }
 /* Week number = Ecological season anchor */
 .wn {
   width: 100%;
-  height: 36px;
+  height: 38px;
   border-radius: 9px;
   border: 1px solid var(--s, var(--acc2));
   display: flex;
   align-items: center;
   justify-content: center;
   position: relative;
-  font-size: 15px;
+  font-size: 15.5px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   color: var(--on);
@@ -788,7 +787,7 @@ textarea:focus { border-color: var(--chrome); }
   display: grid;
   grid-template-columns: repeat(7, 1fr);
   align-items: center;
-  height: 36px;
+  height: 38px;
   border-radius: 9px;
   background: transparent;
   overflow: hidden;
@@ -802,7 +801,7 @@ textarea:focus { border-color: var(--chrome); }
   align-items: center;
   justify-content: center;
   position: relative;
-  font-size: 14px;
+  font-size: 15.5px;
   font-weight: 500;
   line-height: 1.05;
   color: var(--mute);
@@ -810,8 +809,8 @@ textarea:focus { border-color: var(--chrome); }
 }
 .c.p, .row.past .c { color: var(--ink); font-weight: 600; }
 .c.t {
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
   margin: 0 auto;
   border-radius: 50%;
   border: 1.75px solid var(--ink);
@@ -825,7 +824,7 @@ textarea:focus { border-color: var(--chrome); }
   top: 2px;
   left: 50%;
   transform: translateX(-50%);
-  font-size: 7.5px;
+  font-size: 8px;
   font-weight: 800;
   letter-spacing: .04em;
   line-height: 1;
@@ -851,8 +850,8 @@ textarea:focus { border-color: var(--chrome); }
 /* ---------- Year Strip (Smooth Jitter-Free Season Scrubber) ---------- */
 .strip-wrap {
   position: relative;
-  margin: 10px 0 4px;
-  padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+  margin: 8px 0 0;
+  padding-bottom: calc(4px + env(safe-area-inset-bottom, 0px));
   flex: none;
 }
 
@@ -930,11 +929,18 @@ textarea:focus { border-color: var(--chrome); }
 .ov {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, .48);
+  background: transparent;
   z-index: 20;
   display: flex;
   align-items: flex-end;
   justify-content: center;
+}
+.ov-bg {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, .48);
+  will-change: opacity;
+  pointer-events: auto;
 }
 
 .sh {
@@ -1257,7 +1263,6 @@ textarea:focus { border-color: var(--chrome); }
 .seg button[data-r="3"].on { background: var(--r3); border-color: var(--r3); color: var(--on); }
 .seg.off { opacity: .35; pointer-events: none; }
 .seg button:disabled { cursor: default; }
-.seg button.danger { background: var(--r1); border-color: var(--r1); color: var(--on); font-weight: 700; white-space: normal; }
 
 
 
@@ -1617,11 +1622,6 @@ textarea:focus { border-color: var(--chrome); }
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.rt-val small {
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--mute);
-}
 .rt-sub {
   margin-top: 3px;
   font-size: 11px;
@@ -1924,4 +1924,232 @@ textarea:focus { border-color: var(--chrome); }
   opacity: .72;
   pointer-events: none;
   line-height: 1;
+}
+
+/* ---------- Android 48x48dp Touch Hit-Area Expansion (Zero Visual Bloat) ---------- */
+.sh-x, .wk-arrow, .yr button, .mini-x, .fmt-btn { position: relative; }
+.sh-x::after, .wk-arrow::after { content: ""; position: absolute; inset: -6px; }
+.yr button::after { content: ""; position: absolute; inset: -5px; }
+.mini-x::after { content: ""; position: absolute; inset: -9px; }
+.fmt-btn::after { content: ""; position: absolute; inset: -6px -2px; }
+
+/* ---------- Calm First-Run & Replayable Walkthrough Overlay ---------- */
+.wt-ov {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(20px + env(safe-area-inset-top, 0px)) 18px calc(24px + env(safe-area-inset-bottom, 0px));
+  background: rgba(18, 18, 16, .46);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+:root[data-theme="dark"] .wt-ov {
+  background: rgba(0, 0, 0, .62);
+}
+.wt-card {
+  width: 100%;
+  max-width: 368px;
+  background: var(--card);
+  border: 1px solid var(--border-card);
+  border-radius: var(--rad-xl);
+  box-shadow: 0 24px 56px rgba(0, 0, 0, .28), 0 4px 14px rgba(0, 0, 0, .12);
+  padding: 18px 18px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  touch-action: pan-y;
+}
+.wt-card:focus { outline: none; }
+.wt-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.wt-step-lbl {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--mute);
+  font-variant-numeric: tabular-nums;
+}
+.wt-skip {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--mute);
+  padding: 6px 10px;
+  margin-right: -6px;
+  border-radius: 99px;
+}
+.wt-skip:active { background: var(--card-soft); color: var(--ink); }
+.wt-stage {
+  border-radius: var(--rad-md);
+  background: var(--card-elev);
+  border: 1px solid var(--line);
+  padding: 16px 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 110px;
+  gap: 10px;
+}
+:root[data-theme="dark"] .wt-stage {
+  background: #22221f;
+  border-color: rgba(255, 255, 255, .09);
+}
+.wt-visual-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.wt-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 99px;
+  background: var(--card);
+  border: 1px solid var(--border-card);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.wt-wk-demo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  font-size: 14px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.wt-wk-demo.lived {
+  background: #1f6e7a;
+  color: #ffffff;
+}
+:root[data-theme="dark"] .wt-wk-demo.lived {
+  background: #66b8c4;
+  color: #111110;
+}
+.wt-wk-demo.future {
+  background: color-mix(in srgb, #1f6e7a 14%, transparent);
+  color: #185c67;
+  border: 1px solid color-mix(in srgb, #1f6e7a 42%, transparent);
+}
+:root[data-theme="dark"] .wt-wk-demo.future {
+  background: color-mix(in srgb, #66b8c4 16%, transparent);
+  color: #9dd4dc;
+  border-color: color-mix(in srgb, #66b8c4 45%, transparent);
+}
+.wt-ribbon {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  width: 100%;
+  max-width: 240px;
+  height: 32px;
+}
+.wt-ribbon i {
+  flex: 1;
+  border-radius: 3px;
+  height: 62%;
+  opacity: .88;
+}
+.wt-ribbon i.cur {
+  height: 100%;
+  opacity: 1;
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+.wt-ribbon i.fut {
+  height: 44%;
+  opacity: .34;
+}
+.wt-rate-demo {
+  display: flex;
+  gap: 6px;
+}
+.wt-rate-demo span {
+  padding: 5px 11px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #ffffff;
+}
+:root[data-theme="dark"] .wt-rate-demo span { color: #111110; }
+.wt-rate-demo .r1 { background: var(--r1); }
+.wt-rate-demo .r2 { background: var(--r2); }
+.wt-rate-demo .r3 { background: var(--r3); }
+.wt-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.wt-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -.02em;
+  color: var(--ink);
+  line-height: 1.25;
+}
+.wt-desc {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  font-weight: 500;
+  color: var(--mute);
+}
+.wt-dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.wt-dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: 99px;
+  background: var(--box);
+  transition: width var(--t2) var(--ez), background-color var(--t2) var(--ez);
+}
+.wt-dots i.on {
+  width: 20px;
+  background: var(--ink);
+}
+.wt-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.wt-btn {
+  flex: 1;
+  padding: 10px 14px;
+  border-radius: var(--rad-sm);
+  font-size: 13.5px;
+  font-weight: 700;
+  text-align: center;
+  border: 1px solid var(--border-card);
+  background: var(--card-soft);
+  color: var(--ink);
+}
+.wt-btn:active { transform: scale(.97); }
+.wt-btn.primary {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--bg);
+}
+.wt-btn:disabled {
+  opacity: .35;
+  pointer-events: none;
 }
