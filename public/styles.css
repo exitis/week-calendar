@@ -2007,7 +2007,7 @@ textarea:focus { border-color: var(--chrome); }
 .wt-top {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 8px;
 }
 .wt-step-lbl {
@@ -2017,6 +2017,17 @@ textarea:focus { border-color: var(--chrome); }
   text-transform: uppercase;
   color: var(--mute);
   font-variant-numeric: tabular-nums;
+}
+.wt-step-lbl--sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 .wt-skip {
   font-size: 13px;
@@ -2045,6 +2056,9 @@ textarea:focus { border-color: var(--chrome); }
   justify-content: center;
   min-height: 88px;
   gap: 8px;
+}
+.wt-stage:empty {
+  display: none;
 }
 .wt-stage-hint {
   margin: 0;

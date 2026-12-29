@@ -14,22 +14,21 @@
 
   var STEPS = [
     {
-      title: 'Season colours',
-      desc: 'Each week follows seasonal rhythm. Solid badges are past weeks; soft tints are ahead. Dots mark full and new moon.',
+      title: 'Seasons at a glance',
+      desc: 'Weeks tint by season. Solid = past; soft = ahead. Dots mark full and new moon.',
       visual:
         '<div class="wt-visual-row">' +
           '<span class="wt-wk-demo lived" aria-hidden="true">18</span>' +
           '<span class="wt-wk-demo future" aria-hidden="true">34</span>' +
         '</div>' +
-        '<p class="wt-stage-hint">Past · Upcoming</p>' +
-        '<div class="wt-visual-row wt-visual-row--tight">' +
-          '<span class="wt-pill wt-pill--lite"><i class="lun-dot full inline" aria-hidden="true"></i> Full moon</span>' +
-          '<span class="wt-pill wt-pill--lite"><i class="lun-dot new inline" aria-hidden="true"></i> New moon</span>' +
+        '<div class="wt-visual-row wt-visual-row--tight" aria-hidden="true">' +
+          '<span class="wt-pill wt-pill--lite"><i class="lun-dot full inline"></i></span>' +
+          '<span class="wt-pill wt-pill--lite"><i class="lun-dot new inline"></i></span>' +
         '</div>'
     },
     {
       title: 'Scrub the year',
-      desc: 'Drag the colour strip along the bottom to preview and jump to any week.',
+      desc: 'Drag the bottom ribbon to preview weeks and seasons, then release to jump.',
       visual:
         '<div class="wt-ribbon" aria-hidden="true">' +
           '<i style="background:#3d6b99"></i>' +
@@ -41,10 +40,10 @@
         '</div>'
     },
     {
-      title: 'Long-press to peek',
-      desc: 'Hold a week row for dates, season, moon, notes, and a quick rating.',
+      title: 'Hold to peek',
+      desc: 'Long-press a row (~0.4s) for dates, season, moon, note preview, and a quick rating.',
       visual:
-        '<p class="wt-stage-hint">Hold any row · about half a second</p>' +
+        '<p class="wt-stage-hint" aria-hidden="true">~0.4s hold</p>' +
         '<div class="wt-rate-demo" aria-hidden="true">' +
           '<span class="r1">Rough</span>' +
           '<span class="r2">Okay</span>' +
@@ -52,10 +51,9 @@
         '</div>'
     },
     {
-      title: 'Notes and ratings',
-      desc: 'Tap a week for its sheet. Notes stay private on this device. Swipe between weeks; pull down to close.',
-      visual:
-        '<p class="wt-stage-hint">Replay anytime from Settings → App Guide</p>'
+      title: 'Open a week',
+      desc: 'Tap a week for notes and ratings. Swipe between weeks. Everything stays on this device. Replay in Settings → App Guide.',
+      visual: ''
     }
   ];
 
@@ -84,7 +82,7 @@
     ov.innerHTML =
       '<div class="wt-card" role="dialog" aria-modal="true" aria-labelledby="wt-title" aria-describedby="wt-desc" tabindex="-1">' +
         '<div class="wt-top">' +
-          '<span class="wt-step-lbl" id="wt-step" aria-live="polite"></span>' +
+          '<span class="wt-step-lbl wt-step-lbl--sr" id="wt-step" aria-live="polite"></span>' +
           '<button type="button" class="wt-skip" id="wt-skip" aria-label="Skip tour and close">Skip tour</button>' +
         '</div>' +
         '<div class="wt-stage" id="wt-stage" aria-hidden="true"></div>' +
@@ -92,8 +90,8 @@
           '<h3 class="wt-title" id="wt-title"></h3>' +
           '<p class="wt-desc" id="wt-desc"></p>' +
         '</div>' +
-        '<div class="wt-dots" id="wt-dots" role="presentation" aria-hidden="true">' +
-          STEPS.map(function () { return '<i></i>'; }).join('') +
+        '<div class="wt-dots" id="wt-dots" role="group" aria-label="Walkthrough progress">' +
+          STEPS.map(function () { return '<i role="presentation"></i>'; }).join('') +
         '</div>' +
         '<div class="wt-foot">' +
           '<button type="button" class="wt-btn" id="wt-prev" aria-label="Previous step">Back</button>' +
@@ -119,6 +117,11 @@
       descEl.textContent = step.desc;
       for (var i = 0; i < dots.length; i++) {
         dots[i].classList.toggle('on', i === idx);
+        if (i === idx) {
+          dots[i].setAttribute('aria-current', 'step');
+        } else {
+          dots[i].removeAttribute('aria-current');
+        }
       }
       prevBtn.disabled = idx === 0;
       var isLast = idx === STEPS.length - 1;
