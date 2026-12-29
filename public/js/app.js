@@ -596,27 +596,35 @@
     var seasonName = opts.seasonName;
     var seaBadge = opts.seasonBadge || RITU_SUB[seasonName] || '';
     var seaTile =
-      '<button type="button" class="rt-tile" data-rt="season" aria-label="Season rhythm: ' + escapeHtml(seasonName) + '">' +
-        '<div class="rt-head">' +
-          '<div class="rt-lbl"><i class="rt-dot" style="background:' + col + '"></i><span>Season</span></div>' +
-          (seaBadge ? '<span class="rt-badge">' + escapeHtml(seaBadge) + '</span>' : '') +
-        '</div>' +
-        '<div class="rt-val">' + escapeHtml(seasonName) + '</div>' +
-        '<div class="rt-sub">' + escapeHtml(opts.seasonSub) + '</div>' +
-      '</button>';
+      '<div class="rt-cell" data-rt-cell="season">' +
+        '<button type="button" class="rt-tile" data-rt="season" aria-expanded="false" aria-label="Season rhythm: ' + escapeHtml(seasonName) + '">' +
+          '<div class="rt-head">' +
+            '<div class="rt-lbl"><i class="rt-dot" style="background:' + col + '"></i><span>Season</span></div>' +
+            (seaBadge ? '<span class="rt-badge">' + escapeHtml(seaBadge) + '</span>' : '') +
+            '<span class="rt-chev" aria-hidden="true"></span>' +
+          '</div>' +
+          '<div class="rt-val">' + escapeHtml(seasonName) + '</div>' +
+          '<div class="rt-sub">' + escapeHtml(opts.seasonSub) + '</div>' +
+        '</button>' +
+        '<div class="rt-expand" hidden></div>' +
+      '</div>';
 
     var moonTile = '';
     if (S.lunar && lunar && opts.moonMain) {
       var mBadge = opts.moonBadge || '';
       moonTile =
-        '<button type="button" class="rt-tile" data-rt="moon" aria-label="Moon rhythm: ' + escapeHtml(opts.moonMain) + '">' +
-          '<div class="rt-head">' +
-            '<div class="rt-lbl">' + moonSvg(opts.moonKind) + '<span>Moon</span></div>' +
-            (mBadge ? '<span class="rt-badge rt-tithi">' + escapeHtml(mBadge) + '</span>' : '') +
-          '</div>' +
-          '<div class="rt-val">' + escapeHtml(opts.moonMain) + '</div>' +
-          '<div class="rt-sub">' + escapeHtml(opts.moonSub) + '</div>' +
-        '</button>';
+        '<div class="rt-cell" data-rt-cell="moon">' +
+          '<button type="button" class="rt-tile" data-rt="moon" aria-expanded="false" aria-label="Moon rhythm: ' + escapeHtml(opts.moonMain) + '">' +
+            '<div class="rt-head">' +
+              '<div class="rt-lbl">' + moonSvg(opts.moonKind) + '<span>Moon</span></div>' +
+              (mBadge ? '<span class="rt-badge rt-tithi">' + escapeHtml(mBadge) + '</span>' : '') +
+              '<span class="rt-chev" aria-hidden="true"></span>' +
+            '</div>' +
+            '<div class="rt-val">' + escapeHtml(opts.moonMain) + '</div>' +
+            '<div class="rt-sub">' + escapeHtml(opts.moonSub) + '</div>' +
+          '</button>' +
+          '<div class="rt-expand" hidden></div>' +
+        '</div>';
     }
     return '<div class="wk-rhythm-grid' + (moonTile ? '' : ' single') + '">' + seaTile + moonTile + '</div>';
   }
@@ -1119,6 +1127,7 @@
   }
 
   function renderCurrentWeek(precomputedColors) {
+    if (WC.rhythmDetail && WC.rhythmDetail.closeActive) WC.rhythmDetail.closeActive();
     var prevScroll = ui.p1.scrollTop;
     var curTuple = currentWeekTuple();
     var curYear = curTuple[0];
@@ -1175,12 +1184,14 @@
         '<div class="days">' + renderDayCards(curYear, curWeek) + '</div>' +
         rhythmHtml +
       '</div>' +
-      '<div class="q wk-q-first">Rate this week</div>' +
-      '<p class="wk-rate-hint">One tap for the whole week — Rough, Okay, or Strong.</p>' +
-      '<div class="seg" id="hr" role="group" aria-label="Current week rating">' +
-        '<button data-r="1" class="' + (curRate === 1 ? 'on' : '') + '" aria-pressed="' + (curRate === 1) + '">Rough</button>' +
-        '<button data-r="2" class="' + (curRate === 2 ? 'on' : '') + '" aria-pressed="' + (curRate === 2) + '">Okay</button>' +
-        '<button data-r="3" class="' + (curRate === 3 ? 'on' : '') + '" aria-pressed="' + (curRate === 3) + '">Strong</button>' +
+      '<div class="wk-rate-block">' +
+        '<div class="q wk-q-first">Rate this week</div>' +
+        '<p class="wk-rate-hint" id="wk-rate-hint">One tap for the whole week — Rough, Okay, or Strong.</p>' +
+        '<div class="seg wk-rate-seg" id="hr" role="group" aria-label="Current week rating" aria-describedby="wk-rate-hint">' +
+          '<button data-r="1" class="' + (curRate === 1 ? 'on' : '') + '" aria-pressed="' + (curRate === 1) + '">Rough</button>' +
+          '<button data-r="2" class="' + (curRate === 2 ? 'on' : '') + '" aria-pressed="' + (curRate === 2) + '">Okay</button>' +
+          '<button data-r="3" class="' + (curRate === 3 ? 'on' : '') + '" aria-pressed="' + (curRate === 3) + '">Strong</button>' +
+        '</div>' +
       '</div>' +
       '<div class="q">Notes</div>' +
       renderRichNoteHtml('hn', 'What matters most in Week ' + curWeek + '? Capture your focus, small wins, or reflections…', S.notes[currentKey] || '') +
