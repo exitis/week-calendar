@@ -10,6 +10,7 @@
 
   var WC = root.WC = root.WC || {};
   var FOCUSABLE_SEL = 'button:not([disabled]), [tabindex]:not([tabindex="-1"])';
+  var EDGE_DEADZONE_PX = 24;
 
   var STEPS = [
     {
@@ -87,21 +88,21 @@
     var ov = document.createElement('div');
     ov.className = 'wt-ov';
     ov.innerHTML =
-      '<div class="wt-card" role="dialog" aria-modal="true" aria-labelledby="wt-title" tabindex="-1">' +
+      '<div class="wt-card" role="dialog" aria-modal="true" aria-labelledby="wt-title" aria-describedby="wt-desc" tabindex="-1">' +
         '<div class="wt-top">' +
-          '<span class="wt-step-lbl" id="wt-step"></span>' +
-          '<button type="button" class="wt-skip" id="wt-skip">Skip</button>' +
+          '<span class="wt-step-lbl" id="wt-step" aria-live="polite"></span>' +
+          '<button type="button" class="wt-skip" id="wt-skip" aria-label="Skip walkthrough">Skip</button>' +
         '</div>' +
-        '<div class="wt-stage" id="wt-stage"></div>' +
+        '<div class="wt-stage" id="wt-stage" aria-hidden="true"></div>' +
         '<div class="wt-copy">' +
           '<h3 class="wt-title" id="wt-title"></h3>' +
           '<p class="wt-desc" id="wt-desc"></p>' +
         '</div>' +
-        '<div class="wt-dots" id="wt-dots" aria-hidden="true">' +
+        '<div class="wt-dots" id="wt-dots" role="presentation" aria-hidden="true">' +
           STEPS.map(function () { return '<i></i>'; }).join('') +
         '</div>' +
         '<div class="wt-foot">' +
-          '<button type="button" class="wt-btn" id="wt-prev">Back</button>' +
+          '<button type="button" class="wt-btn" id="wt-prev" aria-label="Previous step">Back</button>' +
           '<button type="button" class="wt-btn primary" id="wt-next">Next</button>' +
         '</div>' +
       '</div>';
@@ -126,8 +127,10 @@
         dots[i].classList.toggle('on', i === idx);
       }
       prevBtn.disabled = idx === 0;
-      nextBtn.textContent = idx === STEPS.length - 1 ? 'Get started' : 'Next';
-      skipBtn.hidden = idx === STEPS.length - 1;
+      var isLast = idx === STEPS.length - 1;
+      nextBtn.textContent = isLast ? 'Get started' : 'Next';
+      nextBtn.setAttribute('aria-label', isLast ? 'Finish walkthrough' : 'Next step');
+      skipBtn.hidden = isLast;
 
       if (dir && !gestures.prefersReducedMotion()) {
         [stageEl, titleEl, descEl].forEach(function (el) {
@@ -221,7 +224,8 @@
       gestures.pan(cardEl, {
         ok: function (e) {
           var vw = window.innerWidth || document.documentElement.clientWidth || 0;
-          if (e.pointerType === 'touch' && vw > 0 && (e.clientX < 24 || e.clientX > vw - 24)) return false;
+          if (e.pointerType === 'touch' && vw > 0 &&
+              (e.clientX < EDGE_DEADZONE_PX || e.clientX > vw - EDGE_DEADZONE_PX)) return false;
           return true;
         },
         dir: function (dx, dy) { return Math.abs(dx) > Math.abs(dy) ? 'x' : ''; },

@@ -42,6 +42,7 @@
   --t1: .15s;
   --t2: .26s;
   --t3: .38s;
+  --touch-min: 48px;
   box-sizing: border-box;
 }
 
@@ -105,6 +106,7 @@ button {
   padding: 0;
   cursor: pointer;
   text-align: left;
+  touch-action: manipulation;
   transition:
     transform var(--t1) var(--ez),
     background-color var(--t2) var(--ez),
@@ -181,7 +183,8 @@ button {
   position: relative;
   z-index: 1;
   text-align: center;
-  padding: 9px 0;
+  padding: 12px 0;
+  min-height: var(--touch-min);
   font-size: 14px;
   font-weight: 600;
   color: color-mix(in srgb, var(--ink) 68%, transparent);
@@ -505,6 +508,7 @@ textarea:focus { border-color: var(--chrome); }
 .yr span { font-size: 20px; font-weight: 800; min-width: 56px; text-align: center; letter-spacing: -.02em; }
 
 .today {
+  position: relative;
   flex: none;
   font-size: 13px;
   font-weight: 700;
@@ -513,7 +517,11 @@ textarea:focus { border-color: var(--chrome); }
   border: 1px solid var(--border-card);
   box-shadow: var(--pill-sh);
   border-radius: var(--rad-sm);
-  padding: 6.5px 14px;
+  padding: 10px 14px;
+  min-height: var(--touch-min);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   transition: opacity var(--t2) var(--ez), transform var(--t1) var(--ez), background-color var(--t2) var(--ez), color var(--t2) var(--ez), box-shadow var(--t2) var(--ez);
 }
 .today.at {
@@ -1427,10 +1435,15 @@ textarea:focus { border-color: var(--chrome); }
   border-top: 1px solid var(--line);
 }
 .peek-open-bar {
+  position: relative;
   margin-top: 8px;
   width: 100%;
-  padding: 7.5px 12px;
+  padding: 12px 12px;
+  min-height: var(--touch-min);
   border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   background: var(--chrome);
   color: var(--chrome-on);
   font-size: 12px;
@@ -1784,8 +1797,12 @@ textarea:focus { border-color: var(--chrome); }
   color: var(--ink);
 }
 .nf-done {
-  padding: 6px 14px;
+  padding: 10px 14px;
+  min-height: 40px;
   border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   background: var(--ink);
   color: var(--bg);
   font-size: 12.5px;
@@ -1926,12 +1943,21 @@ textarea:focus { border-color: var(--chrome); }
   line-height: 1;
 }
 
-/* ---------- Android 48x48dp Touch Hit-Area Expansion (Zero Visual Bloat) ---------- */
-.sh-x, .wk-arrow, .yr button, .mini-x, .fmt-btn { position: relative; }
-.sh-x::after, .wk-arrow::after { content: ""; position: absolute; inset: -6px; }
+/* ---------- Android 48×48dp touch targets (visual size unchanged; ::after expands hits) ---------- */
+.ico,
+.sh-x, .wk-arrow, .yr button, .mini-x, .fmt-btn,
+.wt-skip, .wt-btn, .today, .peek-open-bar, .nf-done, .act-btn {
+  position: relative;
+}
+.ico::after { content: ""; position: absolute; inset: -2px; }
+.sh-x::after, .wk-arrow::after, .wt-btn::after { content: ""; position: absolute; inset: -6px; }
 .yr button::after { content: ""; position: absolute; inset: -5px; }
-.mini-x::after { content: ""; position: absolute; inset: -9px; }
+.mini-x::after { content: ""; position: absolute; inset: -11px; }
 .fmt-btn::after { content: ""; position: absolute; inset: -6px -2px; }
+.wt-skip::after { content: ""; position: absolute; inset: -8px -4px; }
+.today::after, .peek-open-bar::after, .nf-done::after, .act-btn::after {
+  content: ""; position: absolute; inset: -4px;
+}
 
 /* ---------- Calm First-Run & Replayable Walkthrough Overlay ---------- */
 .wt-ov {
@@ -1952,6 +1978,7 @@ textarea:focus { border-color: var(--chrome); }
 .wt-card {
   width: 100%;
   max-width: 368px;
+  max-height: min(92dvh, 640px);
   background: var(--card);
   border: 1px solid var(--border-card);
   border-radius: var(--rad-xl);
@@ -1961,6 +1988,8 @@ textarea:focus { border-color: var(--chrome); }
   flex-direction: column;
   gap: 14px;
   touch-action: pan-y;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .wt-card:focus { outline: none; }
 .wt-top {
@@ -1981,9 +2010,13 @@ textarea:focus { border-color: var(--chrome); }
   font-size: 12.5px;
   font-weight: 700;
   color: var(--mute);
-  padding: 6px 10px;
+  padding: 10px 12px;
   margin-right: -6px;
   border-radius: 99px;
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 .wt-skip:active { background: var(--card-soft); color: var(--ink); }
 .wt-stage {
@@ -2116,14 +2149,14 @@ textarea:focus { border-color: var(--chrome); }
   gap: 6px;
 }
 .wt-dots i {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
   border-radius: 99px;
   background: var(--box);
   transition: width var(--t2) var(--ez), background-color var(--t2) var(--ez);
 }
 .wt-dots i.on {
-  width: 20px;
+  width: 22px;
   background: var(--ink);
 }
 .wt-foot {
@@ -2134,11 +2167,15 @@ textarea:focus { border-color: var(--chrome); }
 }
 .wt-btn {
   flex: 1;
-  padding: 10px 14px;
+  padding: 12px 14px;
+  min-height: var(--touch-min);
   border-radius: var(--rad-sm);
   font-size: 13.5px;
   font-weight: 700;
   text-align: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border: 1px solid var(--border-card);
   background: var(--card-soft);
   color: var(--ink);
@@ -2152,4 +2189,11 @@ textarea:focus { border-color: var(--chrome); }
 .wt-btn:disabled {
   opacity: .35;
   pointer-events: none;
+}
+
+@media (max-height: 700px) {
+  .wt-card { gap: 11px; padding: 16px 16px 14px; }
+  .wt-stage { min-height: 96px; padding: 12px; }
+  .wt-title { font-size: 17px; }
+  .wt-desc { font-size: 13px; }
 }
