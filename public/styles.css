@@ -35,7 +35,10 @@
   --rad-sm: 10px;
   --rad-md: 14px;
   --rad-lg: 20px;
-  --rad-xl: 26px;
+  --rad-xl: 28px;
+  --scrim: rgba(0, 0, 0, .32);
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
   --sh-sm: 0 1px 2px rgba(28, 27, 24, .04), 0 4px 14px rgba(28, 27, 24, .04);
   --sh-md: 0 6px 20px rgba(28, 27, 24, .14), 0 2px 6px rgba(28, 27, 24, .08);
   color-scheme: light;
@@ -148,7 +151,7 @@ button {
   display: grid;
   grid-template-columns: 44px 1fr 44px;
   align-items: center;
-  padding: calc(6px + env(safe-area-inset-top, 0px)) 14px 0;
+  padding: calc(6px + var(--safe-top)) 14px 0;
 }
 .top-sp { width: 44px; height: 44px; }
 .brand {
@@ -230,7 +233,7 @@ button {
   width: 100%;
   overflow-y: auto;
   overscroll-behavior-y: contain;
-  padding: 10px 16px 32px;
+  padding: 10px 16px calc(32px + var(--safe-bottom));
   --field: var(--card);
 }
 
@@ -856,7 +859,7 @@ textarea:focus { border-color: var(--chrome); }
 .strip-wrap {
   position: relative;
   margin: 8px 0 0;
-  padding-bottom: calc(4px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(4px + var(--safe-bottom));
   flex: none;
 }
 
@@ -943,7 +946,7 @@ textarea:focus { border-color: var(--chrome); }
 .ov-bg {
   position: absolute;
   inset: 0;
-  background: rgba(0, 0, 0, .48);
+  background: var(--scrim);
   will-change: opacity;
   pointer-events: auto;
 }
@@ -1019,7 +1022,7 @@ textarea:focus { border-color: var(--chrome); }
   -webkit-overflow-scrolling: touch;
   touch-action: pan-y;
   scrollbar-width: none;
-  padding: 6px 18px calc(36px + env(safe-area-inset-bottom, 0px));
+  padding: 6px 18px calc(36px + var(--safe-bottom));
   will-change: transform;
 }
 .sh-body::-webkit-scrollbar { display: none; }
@@ -1528,7 +1531,7 @@ textarea:focus { border-color: var(--chrome); }
 .toast {
   position: fixed;
   left: 50%;
-  top: calc(56px + env(safe-area-inset-top, 0px));
+  top: calc(56px + var(--safe-top));
   transform: translateX(-50%);
   z-index: 60;
   max-width: calc(100% - 32px);
@@ -1556,6 +1559,15 @@ textarea:focus { border-color: var(--chrome); }
 
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
+}
+
+@media (min-width: 600px) {
+  .app, .sh { max-width: min(640px, 100%); }
+}
+
+@media (any-pointer: coarse) {
+  .seg:not(.compact) button { min-height: var(--touch-min); }
+  .sea-opt { min-height: var(--touch-min); }
 }
 
 /* ---------- Structured 2-Column Season & Moon Rhythm Tiles ---------- */
@@ -1761,7 +1773,7 @@ textarea:focus { border-color: var(--chrome); }
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  padding: calc(20px + env(safe-area-inset-top, 0px)) 16px 16px;
+  padding: calc(20px + var(--safe-top)) 16px calc(16px + var(--safe-bottom));
   background: rgba(18, 18, 16, .34);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
@@ -1855,7 +1867,7 @@ textarea:focus { border-color: var(--chrome); }
   transition: padding-bottom .24s var(--ez);
 }
 #sb.has-dr {
-  padding-bottom: 220px;
+  padding-bottom: calc(220px + var(--safe-bottom));
 }
 
 :root[data-theme="dark"] .act-btn:not(.on):not(.primary):not(.danger) {
@@ -1964,7 +1976,7 @@ textarea:focus { border-color: var(--chrome); }
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: calc(20px + env(safe-area-inset-top, 0px)) 18px calc(24px + env(safe-area-inset-bottom, 0px));
+  padding: calc(20px + var(--safe-top)) 18px calc(24px + var(--safe-bottom));
   background: rgba(18, 18, 16, .46);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);

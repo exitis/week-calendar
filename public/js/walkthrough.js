@@ -169,7 +169,9 @@
         prevFocus.focus({ preventScroll: true });
       }
       if (gestures.prefersReducedMotion()) {
-        ov.remove();
+        ov.animate([{ opacity: 1 }, { opacity: 0 }], { duration: M.DUR_FAST, easing: 'ease-out', fill: 'forwards' }).onfinish = function () {
+          ov.remove();
+        };
         return;
       }
       ov.animate([{ opacity: 1 }, { opacity: 0 }], { duration: M.DUR_FAST, easing: M.EASE, fill: 'forwards' }).onfinish = function () {

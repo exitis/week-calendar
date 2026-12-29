@@ -16,6 +16,7 @@
 - Colour meaning is fixed: neutral chrome for navigation/controls, `--ink`/slate spotlight for *now*, OKLCH season hues for *when*, Okabe-Ito colours for *rating*, and golden-amber/hollow dots for Purnima/Amavasya. Never reuse a channel for another meaning.
 - Always call `store.remapEntries(oldMode, oldStart)` when week numbering mode or week start day changes.
 - Respect `prefers-reduced-motion` in any new animation.
-- **Motion:** CSS transitions use `--ez` and `--t1` / `--t2` / `--t3`. Pointer/glide and sheet `rollText` use `WC.motion` from `gestures.js` (different easing curve — intentional). Keep `manifest.webmanifest` `theme_color` / `background_color` in sync with light-theme `--bg`.
+- **Motion:** CSS transitions use `--ez` and `--t1` / `--t2` / `--t3`. Pointer/glide and sheet `rollText` use `WC.motion` from `gestures.js` (different easing curve — intentional). With `prefers-reduced-motion`, walkthrough close uses opacity-only (no spatial slide).
+- **Android chrome:** `--safe-top` / `--safe-bottom` wrap `env(safe-area-inset-*)`; sheet scrim uses `--scrim`. Keep `manifest.webmanifest` `theme_color` / `background_color` in sync with light-theme `--bg`.
 - Lunar chrome colours use `--lun-full`, `--lun-full-border`, `--lun-full-glow` (Purnima dots and legend), not season `--s` tokens.
 - Keep all asset/script paths relative (`./...`) so the app stays portable across subpaths and `file://`.
