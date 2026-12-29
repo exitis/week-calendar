@@ -443,6 +443,13 @@ button {
   font-weight: 700;
 }
 .q.wk-q-first { margin-top: 22px; }
+.wk-rate-hint {
+  margin: -2px 0 10px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--mute);
+}
 
 textarea {
   width: 100%;
@@ -1583,11 +1590,21 @@ textarea:focus { border-color: var(--chrome); }
 }
 .wk-rhythm-grid.single { grid-template-columns: 1fr; }
 .rt-tile {
+  display: block;
+  width: 100%;
+  text-align: left;
   background: var(--card-elev);
   border: 1px solid var(--line);
-  border-radius: var(--rad-sm);
+  border-radius: var(--rad-md);
   padding: 9px 11px;
   min-width: 0;
+  cursor: pointer;
+  transition: transform var(--t1) var(--ez), background-color var(--t2) var(--ez), border-color var(--t2) var(--ez);
+}
+.rt-tile:active { transform: scale(.98); }
+.rt-tile:focus-visible {
+  outline: 2px solid var(--chrome);
+  outline-offset: 2px;
 }
 :root[data-theme="dark"] .rt-tile {
   background: #232320;
@@ -2242,4 +2259,71 @@ textarea:focus { border-color: var(--chrome); }
   .wt-stage { min-height: 96px; padding: 12px; }
   .wt-title { font-size: 17px; }
   .wt-desc { font-size: 13px; }
+}
+
+/* Rhythm detail (season / moon) modal */
+.rd-ov {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: env(safe-area-inset-top, 0) env(safe-area-inset-right, 0) env(safe-area-inset-bottom, 0) env(safe-area-inset-left, 0);
+  background: color-mix(in srgb, var(--ink) 32%, transparent);
+  animation: rd-fade-in var(--t2) var(--ez);
+}
+@keyframes rd-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .rd-ov { animation: none; }
+}
+.rd-card {
+  width: 100%;
+  max-width: 420px;
+  margin: 0 0 max(12px, env(safe-area-inset-bottom, 0));
+  padding: 16px 18px 20px;
+  background: var(--card);
+  border: 1px solid var(--border-card);
+  border-radius: var(--rad-lg);
+  box-shadow: var(--sh-md);
+  outline: none;
+}
+.rd-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.rd-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: -.02em;
+  color: var(--ink);
+}
+.rd-x { flex-shrink: 0; }
+.rd-viz {
+  display: flex;
+  justify-content: center;
+  padding: 4px 0 8px;
+}
+.rd-wheel {
+  width: min(220px, 72vw);
+  height: auto;
+  display: block;
+}
+.rd-caption {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
+  color: var(--mute);
+  text-align: center;
+}
+.rd-moon-pct {
+  font-size: 15px;
+  font-weight: 800;
+  fill: var(--ink);
+  font-family: var(--font);
 }

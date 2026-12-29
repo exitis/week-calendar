@@ -61,7 +61,8 @@
             '<div id="wk-rhythm"></div>' +
           '</div>' +
           '<div class="wk-body" id="wk-body">' +
-            '<div class="q wk-q-first" id="wk-rq">How did this week go?</div>' +
+            '<div class="q wk-q-first" id="wk-rq">Rate this week</div>' +
+            '<p class="wk-rate-hint" id="wk-rq-hint"></p>' +
             '<div class="seg" id="sg" role="group" aria-label="Week rating">' +
               '<button data-r="1">Rough</button>' +
               '<button data-r="2">Okay</button>' +
@@ -93,6 +94,7 @@
     var badgeNumEl = $('wk-bn');
     var rhythmEl = $('wk-rhythm');
     var rqEl = $('wk-rq');
+    var rqHintEl = $('wk-rq-hint');
 
     function recompute() {
       key = year + '-' + weekNum;
@@ -183,13 +185,23 @@
           moonMain: mMain,
           moonSub: mSub
         });
+        if (WC.rhythmDetail && WC.rhythmDetail.bindTiles) {
+          WC.rhythmDetail.bindTiles(rhythmEl, ctx.rhythmDetailOpts(
+            mid,
+            season.name,
+            'Week ' + weekNum + ' of ' + totalWeeks,
+            mMain,
+            mSub
+          ));
+        }
         syncSlideFade(rhythmEl, dir, 12);
       }
 
-      if (rqEl) {
-        rqEl.textContent = weekDiff === 0
-          ? 'How is this week going?'
-          : (weekDiff > 0 ? 'Week rating (upcoming)' : 'How did this week go?');
+      if (rqEl) rqEl.textContent = 'Rate this week';
+      if (rqHintEl) {
+        rqHintEl.textContent = weekDiff > 0
+          ? 'Ratings unlock when this week arrives on your calendar.'
+          : 'One tap for the whole week — Rough, Okay, or Strong.';
       }
       if (jumpBtn) jumpBtn.hidden = weekDiff === 0;
       prevBtn.disabled = !canStep(-1);

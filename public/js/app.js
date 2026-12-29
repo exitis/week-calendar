@@ -596,27 +596,27 @@
     var seasonName = opts.seasonName;
     var seaBadge = opts.seasonBadge || RITU_SUB[seasonName] || '';
     var seaTile =
-      '<div class="rt-tile">' +
+      '<button type="button" class="rt-tile" data-rt="season" aria-label="Season rhythm: ' + escapeHtml(seasonName) + '">' +
         '<div class="rt-head">' +
           '<div class="rt-lbl"><i class="rt-dot" style="background:' + col + '"></i><span>Season</span></div>' +
           (seaBadge ? '<span class="rt-badge">' + escapeHtml(seaBadge) + '</span>' : '') +
         '</div>' +
         '<div class="rt-val">' + escapeHtml(seasonName) + '</div>' +
         '<div class="rt-sub">' + escapeHtml(opts.seasonSub) + '</div>' +
-      '</div>';
+      '</button>';
 
     var moonTile = '';
     if (S.lunar && lunar && opts.moonMain) {
       var mBadge = opts.moonBadge || '';
       moonTile =
-        '<div class="rt-tile">' +
+        '<button type="button" class="rt-tile" data-rt="moon" aria-label="Moon rhythm: ' + escapeHtml(opts.moonMain) + '">' +
           '<div class="rt-head">' +
             '<div class="rt-lbl">' + moonSvg(opts.moonKind) + '<span>Moon</span></div>' +
             (mBadge ? '<span class="rt-badge rt-tithi">' + escapeHtml(mBadge) + '</span>' : '') +
           '</div>' +
           '<div class="rt-val">' + escapeHtml(opts.moonMain) + '</div>' +
           '<div class="rt-sub">' + escapeHtml(opts.moonSub) + '</div>' +
-        '</div>';
+        '</button>';
     }
     return '<div class="wk-rhythm-grid' + (moonTile ? '' : ' single') + '">' + seaTile + moonTile + '</div>';
   }
@@ -650,8 +650,24 @@
   }
 
   /* Android hardware/gesture back priority handler (returns true if consumed) */
+  function rhythmDetailOpts(anchorMs, seasonName, seasonSub, moonMain, moonSub) {
+    return {
+      anchorMs: anchorMs,
+      seasonName: seasonName,
+      seasonCaption: seasonName + ' — ' + seasonSub,
+      moonCaption: (moonMain || 'Lunar rhythm') + (moonSub ? ' — ' + moonSub : ''),
+      hemi: S.hemi,
+      isDark: isDark,
+      lunarOn: !!(S.lunar && lunar),
+      escapeHtml: escapeHtml
+    };
+  }
+
   WC.handleBack = function () {
     if (WC.walkthrough && WC.walkthrough.closeActive()) {
+      return true;
+    }
+    if (WC.rhythmDetail && WC.rhythmDetail.closeActive()) {
       return true;
     }
     if (activeFocusNoteClose) {
@@ -1159,7 +1175,8 @@
         '<div class="days">' + renderDayCards(curYear, curWeek) + '</div>' +
         rhythmHtml +
       '</div>' +
-      '<div class="q wk-q-first">How is this week going?</div>' +
+      '<div class="q wk-q-first">Rate this week</div>' +
+      '<p class="wk-rate-hint">One tap for the whole week — Rough, Okay, or Strong.</p>' +
       '<div class="seg" id="hr" role="group" aria-label="Current week rating">' +
         '<button data-r="1" class="' + (curRate === 1 ? 'on' : '') + '" aria-pressed="' + (curRate === 1) + '">Rough</button>' +
         '<button data-r="2" class="' + (curRate === 2 ? 'on' : '') + '" aria-pressed="' + (curRate === 2) + '">Okay</button>' +
@@ -1178,6 +1195,16 @@
       '</div>';
 
     ui.p1.scrollTop = prevScroll;
+    var rhythmGrid = ui.p1.querySelector('.wk-rhythm-grid');
+    if (rhythmGrid && WC.rhythmDetail) {
+      WC.rhythmDetail.bindTiles(rhythmGrid, rhythmDetailOpts(
+        weekStartMs(curYear, curWeek) + 3 * dates.DAY_MS,
+        season.name,
+        season.daysUntil + 'd left → ' + season.nextEvent,
+        moonMain,
+        moonSub
+      ));
+    }
     bindRichNote(
       document.getElementById('hn'),
       document.getElementById('hn-st'),
@@ -1253,6 +1280,7 @@
       weekColorFor: weekColorFor,
       renderDayCards: renderDayCards,
       renderRhythmTiles: renderRhythmTiles,
+      rhythmDetailOpts: rhythmDetailOpts,
       setNote: setNote,
       toggleRating: toggleRating,
       syncWeek: syncWeek,

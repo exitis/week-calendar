@@ -10,6 +10,7 @@
 - `public/js/week-sheet.js`: week inspector/editor sheet with swipe carousel and live sync hook.
 - `public/js/settings-sheet.js`: settings toggles, backup export, two-step restore confirmation, Done button, and walkthrough replay.
 - `public/js/walkthrough.js`: calm first-run & replayable 4-step interactive walkthrough overlay with focus trap and swipe navigation.
+- `public/js/rhythm-detail.js`: season wheel & lunar ring explainer dialogs opened from `.rt-tile` on the week hero and week sheet; `WC.handleBack()` closes before sheets.
 - `public/js/app.js`: shell mount, O(1) scrubber & scroll caching, targeted grid/current-week updates, unified `applyStateTransition()`, `WC.handleBack()`, and midnight rollover.
 
 ## Conventions
