@@ -692,8 +692,9 @@ textarea:focus { border-color: var(--chrome); }
   background: var(--ink);
   color: var(--bg);
   font: 700 11px/1.25 var(--sans);
+  font-variant-numeric: tabular-nums;
   letter-spacing: .01em;
-  box-shadow: var(--sh-md);
+  box-shadow: var(--sh-sm);
   opacity: 0;
   transform: translate3d(0, 0, 0);
   transition: opacity var(--t1) var(--ez);
@@ -799,6 +800,7 @@ textarea:focus { border-color: var(--chrome); }
   border-radius: 9px;
   background: transparent;
   overflow: hidden;
+  font-variant-numeric: tabular-nums;
   transition: transform var(--t1) var(--ez), background-color var(--t2) var(--ez);
 }
 
@@ -878,8 +880,9 @@ textarea:focus { border-color: var(--chrome); }
   background: var(--ink);
   color: var(--bg);
   font: 600 12px/1.2 var(--sans);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  box-shadow: var(--sh-md);
+  box-shadow: var(--sh-sm);
   opacity: 0;
   transform: translate3d(0, 4px, 0);
   transition: transform .28s var(--ez), opacity .24s var(--ez);
@@ -1762,8 +1765,8 @@ textarea:focus { border-color: var(--chrome); }
 
 /* Enhanced Dark Mode Rating Tints (crisp, rich, high-legibility) */
 :root[data-theme="dark"] .row.r1 .wk-strip { background: color-mix(in srgb, var(--r1) 20%, var(--card)); }
-:root[data-theme="dark"] .row.r2 .wk-strip { background: color-mix(in srgb, var(--r2) 22%, var(--card)); }
-:root[data-theme="dark"] .row.r3 .wk-strip { background: color-mix(in srgb, var(--r3) 18%, var(--card)); }
+:root[data-theme="dark"] .row.r2 .wk-strip { background: color-mix(in srgb, var(--r2) 20%, var(--card)); }
+:root[data-theme="dark"] .row.r3 .wk-strip { background: color-mix(in srgb, var(--r3) 20%, var(--card)); }
 
 /* Distraction-Free Floating Focus Note Modal */
 .nf-ov {
