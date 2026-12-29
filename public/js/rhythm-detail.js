@@ -1,7 +1,7 @@
 /*
- Inline season & moon rhythm inspectors (wave 3):
- - Tap .rt-tile expands donut/ring in place inside .wk-rhythm-grid — no modal/sheet/scrim
- - SVG annular sectors (6 ritu / 4 seasons) + lunar phase ring
+ Season & moon rhythm lens (wave 4):
+ - One tap on .rt-tile opens a frosted blur lens over the app (not inline accordion, not bottom sheet)
+ - Tap the blurred margin or Back closes; Escape / WC.handleBack() too
 */
 (function (root) {
   'use strict';
@@ -10,10 +10,10 @@
   var dates = WC.dates;
   var colors = WC.colors;
   var lunar = WC.lunar;
-  var expandedRef = null;
 
+  var activeClose = null;
   var TEMP_SEASONS = ['Spring', 'Summer', 'Autumn', 'Winter'];
-  var GAP_DEG = 2.2;
+  var GAP_DEG = 2;
 
   function polar(cx, cy, r, deg) {
     var rad = (deg - 90) * Math.PI / 180;
@@ -21,7 +21,7 @@
   }
 
   function annularSector(cx, cy, ri, ro, a0, a1) {
-    if (a1 - a0 < 0.8) return '';
+    if (a1 - a0 < 0.6) return '';
     var p0o = polar(cx, cy, ro, a0);
     var p1o = polar(cx, cy, ro, a1);
     var p1i = polar(cx, cy, ri, a1);
@@ -39,17 +39,38 @@
     return Date.UTC(year, 0, 1) + doy * dates.DAY_MS;
   }
 
-  function seasonSegments(anchorMs, activeName, hemi, isDark) {
-    var year = new Date(anchorMs).getUTCFullYear();
+  function weekTickSvg(cx, cy, ri, ro, totalWeeks, currentWeek) {
+    var lines = '';
+    var tw = totalWeeks > 0 ? totalWeeks : 52;
+    var cur = currentWeek > 0 ? currentWeek : 1;
+    var tickIn = ro + 5;
+    var tickOut = ro + 14;
+    var tickOutOn = ro + 20;
+    var w;
+    for (w = 1; w <= tw; w++) {
+      var ang = ((w - 0.5) / tw) * 360;
+      var on = w === cur;
+      var p0 = polar(cx, cy, tickIn, ang);
+      var p1 = polar(cx, cy, on ? tickOutOn : tickOut, ang);
+      lines +=
+        '<line x1="' + p0[0].toFixed(2) + '" y1="' + p0[1].toFixed(2) + '" ' +
+        'x2="' + p1[0].toFixed(2) + '" y2="' + p1[1].toFixed(2) + '" ' +
+        'class="rh-week-tick' + (on ? ' on' : '') + '"/>';
+    }
+    return lines;
+  }
+
+  function seasonLensSvg(opts) {
+    var year = opts.year || new Date(opts.anchorMs).getUTCFullYear();
     var cx = 100;
     var cy = 100;
-    var ri = 52;
-    var ro = 78;
+    var ri = 48;
+    var ro = 74;
     var paths = '';
     var legend = '';
-    var isIndia = dates.isIndiaModel(hemi);
-    var i;
+    var isIndia = dates.isIndiaModel(opts.hemi);
     var days = dates.daysInYear(year);
+    var i;
 
     if (isIndia) {
       var ritus = dates.RITUS;
@@ -57,18 +78,13 @@
         var a0 = (ritus[i].startDoy / days) * 360;
         var a1 = (i < ritus.length - 1 ? ritus[i + 1].startDoy : days) / days * 360;
         var midDoy = Math.floor((ritus[i].startDoy + (i < ritus.length - 1 ? ritus[i + 1].startDoy : days)) / 2);
-        var col = colors.weekColor(yearMsForDoy(year, midDoy) + 3 * dates.DAY_MS, isDark, hemi).solid;
-        var on = ritus[i].name === activeName;
-        var sa0 = a0 + GAP_DEG * 0.5;
-        var sa1 = a1 - GAP_DEG * 0.5;
-        var d = annularSector(cx, cy, ri, ro, sa0, sa1);
+        var col = colors.weekColor(yearMsForDoy(year, midDoy) + 3 * dates.DAY_MS, opts.isDark, opts.hemi).solid;
+        var on = ritus[i].name === opts.seasonName;
         paths +=
-          '<path d="' + d + '" fill="' + col + '"' +
-          (on ? ' class="rt-sector on" stroke="var(--ink)" stroke-width="2"' : ' class="rt-sector"') + '/>';
+          '<path d="' + annularSector(cx, cy, ri, ro, a0 + GAP_DEG * 0.5, a1 - GAP_DEG * 0.5) + '" fill="' + col + '"' +
+          (on ? ' class="rh-sector on"' : ' class="rh-sector"') + '/>';
         legend +=
-          '<li class="' + (on ? 'on' : '') + '">' +
-            '<i style="background:' + col + '"></i><span>' + ritus[i].name + '</span>' +
-          '</li>';
+          '<li class="' + (on ? 'on' : '') + '"><i style="background:' + col + '"></i><span>' + ritus[i].name + '</span></li>';
       }
     } else {
       for (i = 0; i < 4; i++) {
@@ -76,176 +92,165 @@
         var ta1 = (i + 1) * 90 - GAP_DEG * 0.5;
         var phase = (i * 0.25 + 0.125) % 1;
         var ms = Date.UTC(year, 0, 1) + Math.floor(phase * days) * dates.DAY_MS;
-        var scol = colors.weekColor(ms, isDark, hemi).solid;
-        var son = TEMP_SEASONS[i] === activeName;
+        var scol = colors.weekColor(ms, opts.isDark, opts.hemi).solid;
+        var son = TEMP_SEASONS[i] === opts.seasonName;
         paths +=
           '<path d="' + annularSector(cx, cy, ri, ro, ta0, ta1) + '" fill="' + scol + '"' +
-          (son ? ' class="rt-sector on" stroke="var(--ink)" stroke-width="2"' : ' class="rt-sector"') + '/>';
+          (son ? ' class="rh-sector on"' : ' class="rh-sector"') + '/>';
         legend +=
-          '<li class="' + (son ? 'on' : '') + '">' +
-            '<i style="background:' + scol + '"></i><span>' + TEMP_SEASONS[i] + '</span>' +
-          '</li>';
+          '<li class="' + (son ? 'on' : '') + '"><i style="background:' + scol + '"></i><span>' + TEMP_SEASONS[i] + '</span></li>';
       }
     }
 
     return {
       svg:
-        '<svg class="rt-ring" viewBox="0 0 200 200" role="img" aria-labelledby="rt-season-lbl">' +
-          '<circle cx="' + cx + '" cy="' + cy + '" r="' + (ro + 4) + '" class="rt-ring-track" fill="none"/>' +
+        '<svg class="rh-ring" viewBox="0 0 200 200" role="img" aria-labelledby="rh-season-title">' +
+          '<circle cx="' + cx + '" cy="' + cy + '" r="' + (ro + 22) + '" class="rh-ring-plate"/>' +
+          '<circle cx="' + cx + '" cy="' + cy + '" r="' + (ro + 3) + '" class="rh-ring-rim" fill="none"/>' +
           paths +
-          '<circle cx="' + cx + '" cy="' + cy + '" r="' + (ri - 6) + '" class="rt-ring-hole" fill="var(--card)" stroke="var(--border-card)" stroke-width="1"/>' +
-          '<text id="rt-season-lbl" x="' + cx + '" y="' + (cy + 4) + '" text-anchor="middle" class="rt-ring-center">' +
-            activeName +
-          '</text>' +
+          '<g class="rh-week-ticks">' + weekTickSvg(cx, cy, ri, ro, opts.totalWeeks, opts.weekNum) + '</g>' +
+          '<circle cx="' + cx + '" cy="' + cy + '" r="' + (ri - 6) + '" class="rh-ring-hole"/>' +
+          '<text id="rh-season-title" x="' + cx + '" y="' + (cy - 4) + '" text-anchor="middle" class="rh-ring-title">' + opts.escapeHtml(opts.seasonName) + '</text>' +
+          '<text x="' + cx + '" y="' + (cy + 12) + '" text-anchor="middle" class="rh-ring-sub">Week ' + opts.weekNum + ' · ' + opts.totalWeeks + '</text>' +
         '</svg>',
-      legend: legend
+      legend: legend,
+      caption: 'Week ' + opts.weekNum + ' of ' + opts.totalWeeks + ' · ' + opts.seasonCaption
     };
   }
 
-  function moonSegments(opts) {
+  function moonLensSvg(opts) {
     var illum = opts.moonIllum != null ? opts.moonIllum : 0;
     var el = opts.moonEl != null ? opts.moonEl : lunar.elongationAt(opts.anchorMs);
-    var caption = opts.escapeHtml(opts.moonCaption);
     var cx = 100;
     var cy = 100;
-    var r = 72;
-    var stroke = 11;
+    var r = 70;
+    var stroke = 10;
     var C = 2 * Math.PI * r;
     var litLen = illum <= 0 ? 0.01 : Math.max(0.01, (illum / 100) * C);
     var mark = polar(cx, cy, r, el);
-    var newP = polar(cx, cy, r + 10, 0);
-    var fullP = polar(cx, cy, r + 10, 180);
-
-  return (
-      '<svg class="rt-ring rt-ring--moon" viewBox="0 0 200 200" role="img" aria-label="Moon phase ring, ' + illum + '% lit">' +
-        '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" class="rt-moon-track" fill="none" stroke-width="' + stroke + '"/>' +
-        '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" class="rt-moon-lit" fill="none" stroke-width="' + stroke + '" ' +
-          'stroke-dasharray="' + litLen.toFixed(2) + ' ' + (C - litLen).toFixed(2) + '" ' +
-          'transform="rotate(-90 ' + cx + ' ' + cy + ')"/>' +
-        '<circle cx="' + newP[0].toFixed(1) + '" cy="' + newP[1].toFixed(1) + '" r="5" class="rt-moon-new" fill="none" stroke-width="1.8"/>' +
-        '<circle cx="' + fullP[0].toFixed(1) + '" cy="' + fullP[1].toFixed(1) + '" r="5" class="rt-moon-full" fill="var(--lun-full)"/>' +
-        '<circle cx="' + mark[0].toFixed(1) + '" cy="' + mark[1].toFixed(1) + '" r="6" class="rt-moon-now" fill="var(--card)" stroke="var(--ink)" stroke-width="2"/>' +
-        '<text x="' + cx + '" y="' + (cy + 5) + '" text-anchor="middle" class="rt-ring-center">' + illum + '%</text>' +
-      '</svg>' +
-      '<p class="rt-expand-caption">' + caption + '</p>' +
-      '<p class="rt-moon-legend">Hollow = Amavasya · Gold = Purnima</p>'
-    );
-  }
-
-  function panelHtml(kind, opts) {
-    if (kind === 'season') {
-      var pack = seasonSegments(opts.anchorMs, opts.seasonName, opts.hemi, opts.isDark);
-      return (
-        '<div class="rt-expand-inner">' +
-          '<div class="rt-expand-viz">' + pack.svg + '</div>' +
-          '<ul class="rt-legend" aria-label="Season names">' + pack.legend + '</ul>' +
-          '<p class="rt-expand-caption">' + opts.escapeHtml(opts.seasonCaption) + '</p>' +
-          '<button type="button" class="rt-collapse">Collapse</button>' +
-        '</div>'
-      );
+    var newP = polar(cx, cy, r + 12, 0);
+    var fullP = polar(cx, cy, r + 12, 180);
+    var ticks = '';
+    var i;
+    for (i = 0; i < 30; i++) {
+      var ang = (i / 30) * 360;
+      var p0 = polar(cx, cy, r + 8, ang);
+      var p1 = polar(cx, cy, r + 3, ang);
+      ticks +=
+        '<line x1="' + p0[0].toFixed(1) + '" y1="' + p0[1].toFixed(1) + '" ' +
+        'x2="' + p1[0].toFixed(1) + '" y2="' + p1[1].toFixed(1) + '" class="rh-moon-tick' + (i === 15 ? ' syn' : '') + '"/>';
     }
+
     return (
-      '<div class="rt-expand-inner">' +
-        '<div class="rt-expand-viz">' + moonSegments(opts) + '</div>' +
-        '<button type="button" class="rt-collapse">Collapse</button>' +
-      '</div>'
+      '<svg class="rh-ring rh-ring--moon" viewBox="0 0 200 200" role="img" aria-label="Moon phase, ' + illum + '% lit">' +
+        '<circle cx="' + cx + '" cy="' + cy + '" r="' + (r + 22) + '" class="rh-ring-plate"/>' +
+        '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" class="rh-moon-track" fill="none" stroke-width="' + stroke + '"/>' +
+        '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" class="rh-moon-lit" fill="none" stroke-width="' + stroke + '" ' +
+          'stroke-dasharray="' + litLen.toFixed(2) + ' ' + (C - litLen).toFixed(2) + '" transform="rotate(-90 ' + cx + ' ' + cy + ')"/>' +
+        '<g>' + ticks + '</g>' +
+        '<circle cx="' + newP[0].toFixed(1) + '" cy="' + newP[1].toFixed(1) + '" r="5.5" class="rh-moon-new"/>' +
+        '<circle cx="' + fullP[0].toFixed(1) + '" cy="' + fullP[1].toFixed(1) + '" r="5.5" class="rh-moon-full"/>' +
+        '<circle cx="' + mark[0].toFixed(1) + '" cy="' + mark[1].toFixed(1) + '" r="6" class="rh-moon-now"/>' +
+        '<text x="' + cx + '" y="' + (cy + 5) + '" text-anchor="middle" class="rh-ring-title">' + illum + '%</text>' +
+      '</svg>' +
+      '<p class="rh-lens-note">' + opts.escapeHtml(opts.moonCaption) + '</p>' +
+      '<p class="rh-lens-hint">Hollow = Amavasya · Gold = Purnima</p>'
     );
   }
 
-  function collapseCell(cell) {
-    if (!cell) return;
-    var btn = cell.querySelector('.rt-tile');
-    var panel = cell.querySelector('.rt-expand');
-    if (!btn || !panel) return;
-    btn.setAttribute('aria-expanded', 'false');
-    btn.classList.remove('is-open');
-    cell.classList.remove('is-open');
-    panel.hidden = true;
-    panel.innerHTML = '';
-  }
-
-  function collapseAllIn(root, except) {
-    root.querySelectorAll('.rt-cell').forEach(function (cell) {
-      if (cell !== except) collapseCell(cell);
-    });
-  }
-
-  function expandCell(root, cell, opts) {
-    var kind = cell.dataset.rtCell;
-    var btn = cell.querySelector('.rt-tile');
-    var panel = cell.querySelector('.rt-expand');
-    if (!btn || !panel || (kind === 'moon' && !opts.lunarOn)) return;
-
-    var wasOpen = btn.getAttribute('aria-expanded') === 'true';
-    collapseAllIn(root, null);
-    if (wasOpen && expandedRef && expandedRef.cell === cell) {
-      expandedRef = null;
-      return;
-    }
-
-    collapseAllIn(root, cell);
-    panel.innerHTML = panelHtml(kind, opts);
-    panel.hidden = false;
-    btn.setAttribute('aria-expanded', 'true');
-    btn.classList.add('is-open');
-    cell.classList.add('is-open');
-
-    expandedRef = { root: root, cell: cell };
+  function lensTitle(kind, opts) {
+    return kind === 'season'
+      ? (dates.isIndiaModel(opts.hemi) ? 'Season year wheel' : 'Season wheel')
+      : 'Lunar cycle';
   }
 
   function closeActive() {
-    if (expandedRef && expandedRef.cell) {
-      collapseCell(expandedRef.cell);
-      expandedRef = null;
+    if (typeof activeClose === 'function') {
+      activeClose();
       return true;
     }
     return false;
   }
 
-  function ensureIds(root) {
-    if (root.dataset.rdUid) return;
-    root.dataset.rdUid = 'rd' + Math.random().toString(36).slice(2, 9);
-    root.querySelectorAll('.rt-cell').forEach(function (cell) {
-      var kind = cell.dataset.rtCell;
-      var panel = cell.querySelector('.rt-expand');
-      var btn = cell.querySelector('.rt-tile');
-      if (!panel || !btn) return;
-      var pid = root.dataset.rdUid + '-' + kind;
-      panel.id = pid;
-      btn.setAttribute('aria-controls', pid);
-      btn.setAttribute('aria-expanded', 'false');
+  function lensBodyHtml(kind, opts) {
+    if (kind === 'season') {
+      var s = seasonLensSvg(opts);
+      return (
+        '<div class="rh-lens-viz">' + s.svg + '</div>' +
+        '<ul class="rh-legend" aria-label="Season names">' + s.legend + '</ul>' +
+        '<p class="rh-lens-note">' + opts.escapeHtml(s.caption) + '</p>'
+      );
+    }
+    return '<div class="rh-lens-viz">' + moonLensSvg(opts) + '</div>';
+  }
+
+  function openLens(kind, opts, trigger) {
+    if (activeClose || (kind === 'moon' && !opts.lunarOn)) return;
+
+    var title = lensTitle(kind, opts);
+    var lens = document.createElement('div');
+    lens.className = 'rh-lens';
+    lens.innerHTML =
+      '<button type="button" class="rh-lens-dismiss" aria-label="Dismiss rhythm detail"></button>' +
+      '<div class="rh-lens-panel" role="dialog" aria-modal="true" aria-labelledby="rh-lens-heading" tabindex="-1">' +
+        '<header class="rh-lens-head">' +
+          '<button type="button" class="rh-back" id="rh-lens-back" aria-label="Go back"><span class="rh-back-ico" aria-hidden="true"></span><span>Back</span></button>' +
+          '<h2 class="rh-lens-heading" id="rh-lens-heading">' + opts.escapeHtml(title) + '</h2>' +
+        '</header>' +
+        '<div class="rh-lens-body">' + lensBodyHtml(kind, opts) + '</div>' +
+      '</div>';
+
+    var panel = lens.querySelector('.rh-lens-panel');
+    var prev = document.activeElement;
+    var closed = false;
+
+    function shut() {
+      if (closed) return;
+      closed = true;
+      activeClose = null;
+      document.removeEventListener('keydown', onKey, true);
+      document.documentElement.classList.remove('rh-lens-open');
+      lens.remove();
+      if (trigger && trigger.focus) trigger.focus({ preventScroll: true });
+      else if (prev && prev.focus) prev.focus({ preventScroll: true });
+    }
+
+    function onKey(e) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        shut();
+      }
+    }
+
+    lens.querySelector('.rh-lens-dismiss').addEventListener('click', shut);
+    lens.querySelector('#rh-lens-back').addEventListener('click', shut);
+    panel.addEventListener('click', function (e) { e.stopPropagation(); });
+    lens.addEventListener('click', function (e) {
+      if (e.target === lens) shut();
     });
+
+    activeClose = shut;
+    document.documentElement.classList.add('rh-lens-open');
+    document.addEventListener('keydown', onKey, true);
+    document.body.appendChild(lens);
+    panel.focus({ preventScroll: true });
   }
 
   function bindTiles(root, opts) {
     if (!root) return;
     root._rdOpts = opts;
-    ensureIds(root);
     if (root.dataset.rdBound === '1') return;
     root.dataset.rdBound = '1';
-
     root.addEventListener('click', function (e) {
-      var collapseBtn = e.target.closest('.rt-collapse');
-      if (collapseBtn) {
-        e.preventDefault();
-        e.stopPropagation();
-        var collapseCellEl = collapseBtn.closest('.rt-cell');
-        if (collapseCellEl) {
-          collapseCell(collapseCellEl);
-          if (expandedRef && expandedRef.cell === collapseCellEl) expandedRef = null;
-          var trig = collapseCellEl.querySelector('.rt-tile');
-          if (trig) trig.focus({ preventScroll: true });
-        }
-        return;
-      }
-      var o = root._rdOpts;
-      if (!o) return;
       var tile = e.target.closest('.rt-tile[data-rt]');
       if (!tile || !root.contains(tile)) return;
-      var cell = tile.closest('.rt-cell');
-      if (!cell) return;
+      var kind = tile.dataset.rt;
+      if (kind !== 'season' && kind !== 'moon') return;
+      var o = root._rdOpts;
+      if (!o) return;
       e.preventDefault();
-      expandCell(root, cell, o);
+      openLens(kind, o, tile);
     });
   }
 
