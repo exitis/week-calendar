@@ -14,23 +14,22 @@
 
   var STEPS = [
     {
-      title: 'Your year in seasons',
-      desc: 'Every week is coloured by seasonal rhythm. Solid badges mark lived weeks; soft tints mark upcoming ones. Dots show Purnima (full moon) and Amavasya (new moon).',
+      title: 'Season colours',
+      desc: 'Each week follows seasonal rhythm. Solid badges are past weeks; soft tints are ahead. Dots mark full and new moon.',
       visual:
         '<div class="wt-visual-row">' +
           '<span class="wt-wk-demo lived" aria-hidden="true">18</span>' +
-          '<span class="wt-pill">Lived</span>' +
           '<span class="wt-wk-demo future" aria-hidden="true">34</span>' +
-          '<span class="wt-pill">Upcoming</span>' +
         '</div>' +
-        '<div class="wt-visual-row">' +
-          '<span class="wt-pill"><i class="lun-dot full inline" aria-hidden="true"></i>Purnima</span>' +
-          '<span class="wt-pill"><i class="lun-dot new inline" aria-hidden="true"></i>Amavasya</span>' +
+        '<p class="wt-stage-hint">Past · Upcoming</p>' +
+        '<div class="wt-visual-row wt-visual-row--tight">' +
+          '<span class="wt-pill wt-pill--lite"><i class="lun-dot full inline" aria-hidden="true"></i> Full moon</span>' +
+          '<span class="wt-pill wt-pill--lite"><i class="lun-dot new inline" aria-hidden="true"></i> New moon</span>' +
         '</div>'
     },
     {
-      title: 'Glide through the year',
-      desc: 'Drag horizontally across the colour ribbon at the bottom to preview any week, month, and season — and jump there smoothly.',
+      title: 'Scrub the year',
+      desc: 'Drag the colour strip along the bottom to preview and jump to any week.',
       visual:
         '<div class="wt-ribbon" aria-hidden="true">' +
           '<i style="background:#3d6b99"></i>' +
@@ -39,14 +38,13 @@
           '<i class="cur" style="background:#1f6e7a"></i>' +
           '<i class="fut" style="background:#2f7fa3"></i>' +
           '<i class="fut" style="background:#5c588e"></i>' +
-        '</div>' +
-        '<div class="wt-pill">W1 – W52 season ribbon</div>'
+        '</div>'
     },
     {
-      title: 'Press & hold to peek',
-      desc: 'Long-press any week row to pop open a quick peek showing its date range, season, moon milestone, note preview, and instant rating.',
+      title: 'Long-press to peek',
+      desc: 'Hold a week row for dates, season, moon, notes, and a quick rating.',
       visual:
-        '<div class="wt-pill">Hold any row · ~0.4s</div>' +
+        '<p class="wt-stage-hint">Hold any row · about half a second</p>' +
         '<div class="wt-rate-demo" aria-hidden="true">' +
           '<span class="r1">Rough</span>' +
           '<span class="r2">Okay</span>' +
@@ -54,14 +52,10 @@
         '</div>'
     },
     {
-      title: 'Write, rate & swipe',
-      desc: 'Tap any week to open its detail sheet, capture rich focus notes (auto-saved privately on this device), swipe left/right between weeks, or pull down to close.',
+      title: 'Notes and ratings',
+      desc: 'Tap a week for its sheet. Notes stay private on this device. Swipe between weeks; pull down to close.',
       visual:
-        '<div class="wt-visual-row">' +
-          '<span class="wt-pill"><b>B</b> <i>I</i> <s>S</s> · Lists</span>' +
-          '<span class="wt-pill">100% offline</span>' +
-        '</div>' +
-        '<div class="wt-pill">Replay anytime in Settings → App Guide</div>'
+        '<p class="wt-stage-hint">Replay anytime from Settings → App Guide</p>'
     }
   ];
 
@@ -91,7 +85,7 @@
       '<div class="wt-card" role="dialog" aria-modal="true" aria-labelledby="wt-title" aria-describedby="wt-desc" tabindex="-1">' +
         '<div class="wt-top">' +
           '<span class="wt-step-lbl" id="wt-step" aria-live="polite"></span>' +
-          '<button type="button" class="wt-skip" id="wt-skip" aria-label="Skip walkthrough">Skip</button>' +
+          '<button type="button" class="wt-skip" id="wt-skip" aria-label="Skip tour and close">Skip tour</button>' +
         '</div>' +
         '<div class="wt-stage" id="wt-stage" aria-hidden="true"></div>' +
         '<div class="wt-copy">' +
