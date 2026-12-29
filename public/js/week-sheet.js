@@ -151,6 +151,8 @@
 
       if (rhythmEl) {
         var mMain = '', mSub = '', mKind = 'waxing', mBadge = '';
+        var mIllum = null;
+        var mEl = null;
         if (S.lunar && lunar) {
           var sum = lunar.weekSummary(start);
           var midLun = lunar.dayInfo(mid);
@@ -159,23 +161,29 @@
             mBadge = 'Full Moon';
             mMain = 'Purnima · ' + sum.dayLabel;
             mSub = '100% illuminated';
+            mIllum = 100;
           } else if (sum.event === 'new') {
             mKind = 'new';
             mBadge = 'New Moon';
             mMain = 'Amavasya · ' + sum.dayLabel;
             mSub = 'Dark moon night';
+            mIllum = 0;
           } else if (weekDiff === 0 && lunar.liveInfo) {
             var live = lunar.liveInfo(dates.todayUtcMs());
             mKind = live.paksha === 'Shukla' ? 'waxing' : 'waning';
             mBadge = 'Tithi ' + live.pakshaDay + '/15';
             mMain = live.label;
             mSub = 'Today · ' + (live.paksha === 'Shukla' ? 'Waxing' : 'Waning') + ' · ' + live.illum + '% lit';
+            mIllum = live.illum;
+            mEl = lunar.elongationAt(Date.now());
           } else {
             var isShukla = midLun.paksha === 'Shukla';
             mKind = isShukla ? 'waxing' : 'waning';
             mBadge = isShukla ? 'Shukla' : 'Krishna';
             mMain = isShukla ? 'Waxing Moon' : 'Waning Moon';
             mSub = isShukla ? 'Growing toward Purnima' : 'Waning toward Amavasya';
+            mIllum = midLun.illum;
+            mEl = lunar.elongationAt(mid);
           }
         }
         rhythmEl.innerHTML = ctx.renderRhythmTiles({
@@ -193,7 +201,9 @@
             season.name,
             'Week ' + weekNum + ' of ' + totalWeeks,
             mMain,
-            mSub
+            mSub,
+            mIllum,
+            mEl
           ));
         }
         syncSlideFade(rhythmEl, dir, 12);

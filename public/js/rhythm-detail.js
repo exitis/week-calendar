@@ -102,15 +102,16 @@
     };
   }
 
-  function moonSegments(anchorMs, caption) {
-    var el = lunar.elongationAt(anchorMs);
+  function moonSegments(opts) {
+    var illum = opts.moonIllum != null ? opts.moonIllum : 0;
+    var el = opts.moonEl != null ? opts.moonEl : lunar.elongationAt(opts.anchorMs);
+    var caption = opts.escapeHtml(opts.moonCaption);
     var cx = 100;
     var cy = 100;
     var r = 72;
     var stroke = 11;
     var C = 2 * Math.PI * r;
-    var illum = Math.round((1 - Math.cos(el * Math.PI / 180)) * 50);
-    var litLen = Math.max(0.01, (el / 360) * C);
+    var litLen = illum <= 0 ? 0.01 : Math.max(0.01, (illum / 100) * C);
     var mark = polar(cx, cy, r, el);
     var newP = polar(cx, cy, r + 10, 0);
     var fullP = polar(cx, cy, r + 10, 180);
@@ -145,7 +146,7 @@
     }
     return (
       '<div class="rt-expand-inner">' +
-        '<div class="rt-expand-viz">' + moonSegments(opts.anchorMs, opts.escapeHtml(opts.moonCaption)) + '</div>' +
+        '<div class="rt-expand-viz">' + moonSegments(opts) + '</div>' +
         '<button type="button" class="rt-collapse">Collapse</button>' +
       '</div>'
     );
@@ -189,16 +190,6 @@
     btn.classList.add('is-open');
     cell.classList.add('is-open');
 
-    var collapseBtn = panel.querySelector('.rt-collapse');
-    if (collapseBtn) {
-      collapseBtn.addEventListener('click', function (e) {
-        e.stopPropagation();
-        collapseCell(cell);
-        expandedRef = null;
-        btn.focus({ preventScroll: true });
-      });
-    }
-
     expandedRef = { root: root, cell: cell };
   }
 
@@ -234,7 +225,19 @@
     root.dataset.rdBound = '1';
 
     root.addEventListener('click', function (e) {
-      if (e.target.closest('.rt-collapse')) return;
+      var collapseBtn = e.target.closest('.rt-collapse');
+      if (collapseBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        var collapseCellEl = collapseBtn.closest('.rt-cell');
+        if (collapseCellEl) {
+          collapseCell(collapseCellEl);
+          if (expandedRef && expandedRef.cell === collapseCellEl) expandedRef = null;
+          var trig = collapseCellEl.querySelector('.rt-tile');
+          if (trig) trig.focus({ preventScroll: true });
+        }
+        return;
+      }
       var o = root._rdOpts;
       if (!o) return;
       var tile = e.target.closest('.rt-tile[data-rt]');

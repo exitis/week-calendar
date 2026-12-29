@@ -658,12 +658,14 @@
   }
 
   /* Android hardware/gesture back priority handler (returns true if consumed) */
-  function rhythmDetailOpts(anchorMs, seasonName, seasonSub, moonMain, moonSub) {
+  function rhythmDetailOpts(anchorMs, seasonName, seasonSub, moonMain, moonSub, moonIllum, moonEl) {
     return {
       anchorMs: anchorMs,
       seasonName: seasonName,
       seasonCaption: seasonName + ' — ' + seasonSub,
       moonCaption: (moonMain || 'Lunar rhythm') + (moonSub ? ' — ' + moonSub : ''),
+      moonIllum: moonIllum,
+      moonEl: moonEl,
       hemi: S.hemi,
       isDark: isDark,
       lunarOn: !!(S.lunar && lunar),
@@ -1151,12 +1153,16 @@
 
     var colNow = weekColorFor(todayMs);
     var moonMain = '', moonSub = '', moonKind = 'waxing', moonBadge = '';
+    var moonIllum = null;
+    var moonEl = null;
     if (S.lunar && lunar) {
       var lun = lunar.liveInfo(todayMs);
       moonKind = lun.kind;
       moonBadge = 'Tithi ' + lun.pakshaDay + '/15';
       moonMain = lun.label;
       moonSub = lun.subText;
+      moonIllum = lun.illum;
+      moonEl = lunar.elongationAt(Date.now());
     }
     var rhythmHtml = renderRhythmTiles({
       color: colNow.solid,
@@ -1213,7 +1219,9 @@
         season.name,
         season.daysUntil + 'd left → ' + season.nextEvent,
         moonMain,
-        moonSub
+        moonSub,
+        moonIllum,
+        moonEl
       ));
     }
     bindRichNote(
