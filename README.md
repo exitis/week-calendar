@@ -45,7 +45,7 @@ week-calendar/
 │   ├── styles.css                  # Design tokens, Light/Dark themes, color-mix fallbacks
 │   ├── icon.svg                    # Vector app icon (source for native icons)
 │   ├── manifest.webmanifest        # PWA manifest
-│   ├── sw.js                       # Offline-first Service Worker (week-calendar-v14)
+│   ├── sw.js                       # Offline-first Service Worker (week-calendar-v15)
 │   ├── _headers                    # Cache & security headers for Cloudflare Pages
 │   └── js/
 │       ├── dates.js                # UTC-midnight date math, 3-mode weeks, season & Ritu phases

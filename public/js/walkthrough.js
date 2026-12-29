@@ -172,12 +172,12 @@
         ov.remove();
         return;
       }
-      ov.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, easing: M.EASE, fill: 'forwards' }).onfinish = function () {
+      ov.animate([{ opacity: 1 }, { opacity: 0 }], { duration: M.DUR_FAST, easing: M.EASE, fill: 'forwards' }).onfinish = function () {
         ov.remove();
       };
       cardEl.animate(
         [{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'translateY(10px) scale(.97)' }],
-        { duration: 180, easing: M.EASE, fill: 'forwards' }
+        { duration: M.DUR_FAST, easing: M.EASE, fill: 'forwards' }
       );
     }
 

@@ -640,7 +640,10 @@
     isDark = S.theme === 'auto' ? darkQuery.matches : S.theme === 'dark';
     document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
     var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.content = isDark ? '#0c0c0b' : '#f4f2ec';
+    if (meta) {
+      var bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+      if (bg) meta.content = bg;
+    }
     if (window.AndroidBridge && typeof window.AndroidBridge.setTheme === 'function') {
       try { window.AndroidBridge.setTheme(isDark); } catch (e) {}
     }
