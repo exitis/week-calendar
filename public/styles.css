@@ -1789,8 +1789,8 @@ html.rh-lens-open body {
   stroke: var(--chrome);
   stroke-width: 2;
 }
-.rh-week-tick { stroke: var(--mute); stroke-width: 1.2; stroke-linecap: round; opacity: 0.7; }
-.rh-week-tick.on { stroke: var(--ink); stroke-width: 3; opacity: 1; }
+.rh-week-tick { stroke: color-mix(in srgb, var(--ink) 38%, transparent); stroke-width: 1.2; stroke-linecap: round; }
+.rh-week-tick.on { stroke: var(--ink); stroke-width: 2.8; }
 .rh-moon-orbit { stroke: var(--line); stroke-width: 1; opacity: 0.5; }
 .rh-moon-day-tick { stroke: var(--mute); stroke-width: 1; stroke-linecap: round; opacity: 0.38; }
 .rh-moon-day-tick.maj { stroke-width: 1.25; opacity: 0.52; }
@@ -1805,13 +1805,17 @@ html.rh-lens-open body {
   cursor: pointer;
   outline: none;
   transition: transform 160ms var(--ease-out), opacity 160ms var(--ease-out);
-  opacity: 0.5;
+  opacity: 0.38;
 }
+.rh-moon-phase-hit .rh-moon-disc { transform-origin: center; transform: scale(1); }
 .rh-moon-phase-hit.is-phase-active { opacity: 1; }
-.rh-moon-phase-hit:hover { transform: scale(1.1); opacity: 0.72; }
+.rh-moon-phase-hit.is-phase-active .rh-moon-disc { filter: drop-shadow(0 0 4px rgba(244, 241, 230, 0.35)); }
+.rh-moon-phase-hit:hover { transform: scale(1.06); opacity: 0.58; }
 .rh-moon-phase-hit.is-phase-active:hover { opacity: 1; }
-.rh-moon-phase-hit:active { transform: scale(0.94); }
+.rh-moon-phase-hit:active { transform: scale(0.96); }
 .rh-moon-phase-hit:focus-visible { filter: drop-shadow(0 0 0 2px var(--chrome)); }
+.rh-moon-current-ring { stroke-width: 1.8; }
+.rh-moon-new-rim { stroke-width: 1.25; }
 :root[data-theme="dark"] .rt-tile {
   background: #232320;
   border-color: rgba(255, 255, 255, .09);

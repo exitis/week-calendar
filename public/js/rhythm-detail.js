@@ -161,9 +161,9 @@
     var lines = '';
     var tw = totalWeeks > 0 ? totalWeeks : 52;
     var cur = currentWeek > 0 ? currentWeek : 1;
-    var tickIn = ro + 4;
-    var tickOut = ro + 12;
-    var tickOutOn = ro + 18;
+    var tickIn = ro + 2;
+    var tickOut = ro + 10;
+    var tickOutOn = ro + 16;
     var w;
     for (w = 1; w <= tw; w++) {
       var ang = ((w - 0.5) / tw) * 360;
@@ -187,8 +187,9 @@
     }
     var cx = 100;
     var cy = 100;
-    var ri = 40;
-    var ro = 64;
+    var ri = 36;
+    var ro = 54;
+    var tickRo = ro + 4;
     var paths = '';
     var i;
     var active = catalog[activeIdx];
@@ -196,8 +197,8 @@
     for (i = 0; i < catalog.length; i++) {
       var c = catalog[i];
       var on = i === activeIdx;
-      var riu = ri;
-      var rou = on ? ro + 11 : ro - 2;
+      var riu = on ? ri - 3 : ri;
+      var rou = on ? ro : ro - 4;
       var midDoy = Math.floor((c.startDoy + c.endDoy) / 2);
       var col = colors.weekColor(yearMsForDoy(year, midDoy) + 3 * dates.DAY_MS, opts.isDark, opts.hemi).solid;
       paths +=
@@ -209,8 +210,8 @@
     return (
       '<svg class="rh-wheel rh-wheel--season" viewBox="0 0 200 200" role="img" aria-label="Season wheel">' +
         '<g class="rh-wheel-ring">' + paths + '</g>' +
-        '<g class="rh-week-ticks">' + weekTickSvg(cx, cy, ro, opts.totalWeeks, opts.weekNum) + '</g>' +
-        '<circle class="rh-wheel-readout" cx="' + cx + '" cy="' + cy + '" r="40"/>' +
+        '<g class="rh-week-ticks">' + weekTickSvg(cx, cy, tickRo, opts.totalWeeks, opts.weekNum) + '</g>' +
+        '<circle class="rh-wheel-readout" cx="' + cx + '" cy="' + cy + '" r="34"/>' +
         '<text x="' + cx + '" y="' + (cy - 2) + '" text-anchor="middle" class="rh-wheel-title" id="rh-season-title">' + opts.escapeHtml(active.name) + '</text>' +
         '<text x="' + cx + '" y="' + (cy + 14) + '" text-anchor="middle" class="rh-wheel-sub" id="rh-season-sub">' + active.weekCue + '</text>' +
       '</svg>'
@@ -272,30 +273,33 @@
     var el = preview ? preview.el : (opts.moonEl != null ? opts.moonEl : lunar.elongationAt(opts.anchorMs));
     var label = preview ? preview.label : (opts.moonPrimary || 'Moon');
     var cx = 100;
-    var cy = 104;
-    var ringR = 52;
-    var markerR = 8;
-    var markerOut = ringR + 16;
-    var discR = 24;
-    var moonCy = 62;
+    var cy = 100;
+    var discR = 20;
+    var ringR = 54;
+    var tickLen = 7;
+    var markerR = 10;
+    var markerOut = ringR + 20;
     var phaseP = preview && preview.p != null ? preview.p : elongToPhase(el);
     var activeMk = nearestPhaseMarkerIdx(el);
     var uid = String(Math.random()).slice(2, 9);
+    var labelY = cy + discR + 16;
+    var pctY = labelY + 11;
+
     var markers = '';
     var t;
     for (t = 0; t < 30; t++) {
       var tang = (t / 30) * 360;
       var major = t % 5 === 0;
-      var p0 = polar(cx, cy, ringR - 2, tang);
-      var p1 = polar(cx, cy, ringR - (major ? 10 : 6), tang);
+      var p0 = polar(cx, cy, ringR, tang);
+      var p1 = polar(cx, cy, ringR - (major ? tickLen + 2 : tickLen), tang);
       markers += '<line x1="' + p0[0].toFixed(1) + '" y1="' + p0[1].toFixed(1) + '" x2="' + p1[0].toFixed(1) + '" y2="' + p1[1].toFixed(1) + '" class="rh-moon-day-tick' + (major ? ' maj' : '') + '"/>';
     }
     var orbitPos = polar(cx, cy, ringR, el);
-    var t0 = polar(cx, cy, ringR - 4, el);
-    var t1 = polar(cx, cy, markerOut - 10, el);
+    var t0 = polar(cx, cy, ringR - tickLen - 2, el);
+    var t1 = polar(cx, cy, markerOut - 12, el);
     var nowMark =
       '<line x1="' + t0[0].toFixed(1) + '" y1="' + t0[1].toFixed(1) + '" x2="' + t1[0].toFixed(1) + '" y2="' + t1[1].toFixed(1) + '" class="rh-moon-now-tick"/>' +
-      '<circle class="rh-moon-orbit-dot" cx="' + orbitPos[0].toFixed(1) + '" cy="' + orbitPos[1].toFixed(1) + '" r="2.6"/>';
+      '<circle class="rh-moon-orbit-dot" cx="' + orbitPos[0].toFixed(1) + '" cy="' + orbitPos[1].toFixed(1) + '" r="2.8"/>';
     var hits = '';
     var m;
     for (m = 0; m < MOON_MARKERS.length; m++) {
@@ -308,18 +312,15 @@
         '</g>';
     }
 
-    var labelY = moonCy + discR + 20;
-    var pctY = labelY + 12;
-
     return (
       '<svg class="rh-wheel rh-wheel--moon" viewBox="0 0 200 200" role="img" aria-label="Lunar phase wheel">' +
         moonDefs(uid) +
         '<circle class="rh-moon-orbit" cx="' + cx + '" cy="' + cy + '" r="' + ringR + '" fill="none"/>' +
-        '<g class="rh-moon-ticks">' + markers + '</g>' +
-        nowMark +
         '<g class="rh-moon-phase-markers">' + hits + '</g>' +
+        nowMark +
+        '<g class="rh-moon-ticks">' + markers + '</g>' +
         '<g class="rh-moon-center rh-moon-center-glow">' +
-          moonDiscSvg(cx, moonCy, discR, phaseP, uid, 'cen', { center: true }) +
+          moonDiscSvg(cx, cy, discR, phaseP, uid, 'cen', { center: true }) +
         '</g>' +
         '<g class="rh-moon-readout">' +
           '<text x="' + cx + '" y="' + labelY + '" text-anchor="middle" class="rh-wheel-title rh-moon-readout-title" id="rh-moon-label">' + opts.escapeHtml(label) + '</text>' +
