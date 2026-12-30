@@ -1721,8 +1721,21 @@ html.rh-lens-open body {
   fill: var(--rh-readout-bg);
   opacity: 0.9;
 }
-.rh-wheel--moon .rh-wheel-readout {
-  opacity: 0.82;
+.rh-wheel--moon .rh-moon-readout-title {
+  font-size: 12px;
+  font-weight: 800;
+  paint-order: stroke fill;
+  stroke: color-mix(in srgb, var(--bg) 70%, transparent);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+.rh-wheel--moon .rh-moon-readout-sub {
+  font-size: 10px;
+  font-weight: 700;
+  paint-order: stroke fill;
+  stroke: color-mix(in srgb, var(--bg) 70%, transparent);
+  stroke-width: 3px;
+  stroke-linejoin: round;
 }
 .rh-wheel-title {
   font-size: 14px;

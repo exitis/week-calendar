@@ -257,7 +257,8 @@
         '</g>';
     }
 
-    var readoutY = moonCy + discR + 38;
+    var labelY = moonCy + discR + 18;
+    var pctY = labelY + 13;
 
     return (
       '<svg class="rh-wheel rh-wheel--moon" viewBox="0 0 200 200" role="img" aria-label="Lunar phase wheel">' +
@@ -269,9 +270,10 @@
         '<g class="rh-moon-center" filter="url(#rh-mglow-' + uid + ')">' +
           moonGlyphSvg(cx, moonCy, discR, illum, waxing, uid, 'cen', gradId, true) +
         '</g>' +
-        '<circle class="rh-wheel-readout" cx="' + cx + '" cy="' + readoutY + '" r="30"/>' +
-        '<text x="' + cx + '" y="' + (readoutY - 6) + '" text-anchor="middle" class="rh-wheel-title" id="rh-moon-label">' + opts.escapeHtml(label) + '</text>' +
-        '<text x="' + cx + '" y="' + (readoutY + 9) + '" text-anchor="middle" class="rh-wheel-sub" id="rh-moon-pct">' + Math.round(illum) + '% lit</text>' +
+        '<g class="rh-moon-readout">' +
+          '<text x="' + cx + '" y="' + labelY + '" text-anchor="middle" class="rh-wheel-title rh-moon-readout-title" id="rh-moon-label">' + opts.escapeHtml(label) + '</text>' +
+          '<text x="' + cx + '" y="' + pctY + '" text-anchor="middle" class="rh-wheel-sub rh-moon-readout-sub" id="rh-moon-pct">' + Math.round(illum) + '% lit</text>' +
+        '</g>' +
       '</svg>'
     );
   }
