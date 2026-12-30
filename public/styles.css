@@ -1814,7 +1814,11 @@ html.rh-lens-open body {
   stroke-width: 1.7;
   filter: drop-shadow(0 0 5px rgba(236, 232, 220, 0.28));
 }
-.rh-moon-orbit-full-face { stroke: none; }
+.rh-moon-orbit-full-face { stroke: none; fill-opacity: 1; }
+.rh-moon-disc--orbit-full .rh-moon-orbit-full-face { filter: drop-shadow(0 0.5px 0 rgba(60, 56, 48, 0.2)); }
+:root[data-theme="dark"] .rh-moon-disc--orbit-full .rh-moon-orbit-full-face {
+  filter: drop-shadow(0 0 6px rgba(244, 241, 230, 0.22));
+}
 .rh-moon-phase-hit .rh-moon-lit:not(.rh-moon-orbit-full-face) { stroke: rgba(74, 71, 64, 0.22); stroke-width: 0.45; }
 :root[data-theme="dark"] .rh-moon-phase-hit .rh-moon-lit:not(.rh-moon-orbit-full-face) { stroke: rgba(236, 232, 220, 0.18); }
 .rh-moon-phase-hit .rh-moon-new-rim { stroke-width: 1.7; stroke: #9a968a; }
@@ -1833,6 +1837,9 @@ html.rh-lens-open body {
 .rh-moon-phase-hit.is-phase-active:hover { opacity: 1; }
 .rh-moon-phase-hit:active { transform: scale(0.96); }
 .rh-moon-phase-hit:focus-visible { filter: drop-shadow(0 0 0 2px var(--chrome)); }
+.rh-moon-phase-hit.rh-moon-phase-hit--purnima { opacity: 0.9; }
+.rh-moon-phase-hit.rh-moon-phase-hit--purnima:hover { opacity: 0.96; }
+.rh-moon-phase-hit.rh-moon-phase-hit--purnima.is-phase-active { opacity: 1; }
 .rh-moon-current-ring { stroke-width: 1.8; }
 .rh-moon-new-rim { stroke-width: 1.25; }
 :root[data-theme="dark"] .rt-tile {

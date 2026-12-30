@@ -230,6 +230,11 @@
           '<stop offset="58%" stop-color="#E8E4D8"/>' +
           '<stop offset="100%" stop-color="#CFCBBE"/>' +
         '</radialGradient>' +
+        '<radialGradient id="rh-mlit-orbit-' + uid + '" cx="36%" cy="30%" r="78%">' +
+          '<stop offset="0%" stop-color="#F4F1E6"/>' +
+          '<stop offset="50%" stop-color="#E8E4D8"/>' +
+          '<stop offset="100%" stop-color="#CFCBBE"/>' +
+        '</radialGradient>' +
         '<filter id="rh-crater-' + uid + '" x="-30%" y="-30%" width="160%" height="160%">' +
           '<feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="9" result="noise"/>' +
           '<feColorMatrix in="noise" type="matrix" values="0 0 0 0 0.35  0 0 0 0 0.32  0 0 0 0 0.30  0 0 0 0.08 0" result="tex"/>' +
@@ -244,22 +249,28 @@
     var clipId = 'rh-mc-' + uid + '-' + clipKey;
     var wellId = 'rh-mwell-' + uid;
     var litId = 'rh-mlit-' + uid;
+    var orbitLitId = 'rh-mlit-orbit-' + uid;
     var crater = flags.center ? ' filter="url(#rh-crater-' + uid + ')"' : '';
     p = ((p % 1) + 1) % 1;
-    var html =
-      '<g class="rh-moon-disc">' +
-        '<defs><clipPath id="' + clipId + '"><circle cx="' + cx + '" cy="' + cy + '" r="' + R + '"/></clipPath></defs>' +
-        '<g clip-path="url(#' + clipId + ')">' +
-          '<circle cx="' + cx + '" cy="' + cy + '" r="' + R + '" fill="url(#' + wellId + ')"/>';
     var isFull = p > 0.992 || Math.abs(p - 0.5) < 0.02;
+    var discClass = 'rh-moon-disc';
+    if (flags.orbitMarker && isFull) discClass += ' rh-moon-disc--orbit-full';
+    var html =
+      '<g class="' + discClass + '">' +
+        '<defs><clipPath id="' + clipId + '"><circle cx="' + cx + '" cy="' + cy + '" r="' + R + '"/></clipPath></defs>' +
+        '<g clip-path="url(#' + clipId + ')">';
+    if (isFull && flags.orbitMarker) {
+      html += '<circle class="rh-moon-lit rh-moon-orbit-full-face" cx="' + cx + '" cy="' + cy + '" r="' + R + '" fill="url(#' + orbitLitId + ')"/>';
+    } else {
+      html += '<circle cx="' + cx + '" cy="' + cy + '" r="' + R + '" fill="url(#' + wellId + ')"/>';
     if (p < 0.008) {
       html += '<circle class="rh-moon-dark-face" cx="' + cx + '" cy="' + cy + '" r="' + R + '"/>';
     } else if (isFull) {
-      var fullFill = flags.orbitMarker ? '#F4F1E6' : 'url(#' + litId + ')';
-      html += '<circle class="rh-moon-lit rh-moon-orbit-full-face" cx="' + cx + '" cy="' + cy + '" r="' + R + '" fill="' + fullFill + '"' + crater + '/>';
+      html += '<circle class="rh-moon-lit" cx="' + cx + '" cy="' + cy + '" r="' + R + '" fill="url(#' + litId + ')"' + crater + '/>';
     } else {
       html += '<circle class="rh-moon-dark-face" cx="' + cx + '" cy="' + cy + '" r="' + R + '"/>' +
               '<path class="rh-moon-lit" d="' + moonLitPathD(cx, cy, R, p) + '" fill="url(#' + litId + ')"' + crater + '/>';
+    }
     }
     html += '</g>';
     if (p < 0.008) {
@@ -325,7 +336,7 @@
       var pos = polar(cx, cy, markerOrbitR, mk.el);
       var on = m === activeMk;
       hits +=
-        '<g role="button" tabindex="0" class="rh-moon-phase-hit' + (on ? ' is-phase-active' : '') + '" data-moon-phase="' + m + '" aria-label="' + opts.escapeHtml(mk.label) + '">' +
+        '<g role="button" tabindex="0" class="rh-moon-phase-hit' + (mk.id === 'full' ? ' rh-moon-phase-hit--purnima' : '') + (on ? ' is-phase-active' : '') + '" data-moon-phase="' + m + '" aria-label="' + opts.escapeHtml(mk.label) + '">' +
           moonDiscSvg(pos[0], pos[1], markerR, mk.p, uid, 'p' + m, { current: on, orbitMarker: true }) +
         '</g>';
     }
