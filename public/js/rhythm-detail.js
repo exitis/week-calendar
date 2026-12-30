@@ -166,8 +166,9 @@
   }
 
   function litOffsetX(r, f, waxing) {
-    var o = 2 * r * (1 - 2 * f);
-    return waxing ? o : -o;
+    /* Intersection lit side faces the lit disc: shift it east for waxing, west for waning. */
+    if (waxing) return 2 * r * (1 - f);
+    return 2 * r * (f - 1);
   }
 
   function moonGlyphSvg(cx, cy, r, illum, waxing, uid, clipKey, gradId, textured) {
@@ -218,13 +219,16 @@
     var illum = preview ? preview.illum : (opts.moonIllum != null ? opts.moonIllum : 0);
     var el = preview ? preview.el : (opts.moonEl != null ? opts.moonEl : lunar.elongationAt(opts.anchorMs));
     var label = preview ? preview.label : (opts.moonPrimary || 'Moon');
-    var waxing = preview ? (preview.el < 180) : (el < 180);
+    var waxing = preview
+      ? (preview.waxing != null ? preview.waxing : preview.el < 180)
+      : (el < 180);
     var cx = 100;
-    var cy = 96;
+    var cy = 92;
     var ringR = 70;
-    var markerR = 11;
-    var markerOut = ringR + 20;
-    var discR = 30;
+    var markerR = 12;
+    var markerOut = ringR + 24;
+    var discR = 28;
+    var moonCy = cy - 16;
     var uid = String(Math.random()).slice(2, 9);
     var gradId = 'rh-mg-' + uid;
     var markers = '';
@@ -253,19 +257,21 @@
         '</g>';
     }
 
+    var readoutY = moonCy + discR + 38;
+
     return (
       '<svg class="rh-wheel rh-wheel--moon" viewBox="0 0 200 200" role="img" aria-label="Lunar phase wheel">' +
         moonDefs(uid) +
         '<circle class="rh-moon-orbit" cx="' + cx + '" cy="' + cy + '" r="' + ringR + '" fill="none"/>' +
         '<g class="rh-moon-ticks">' + markers + '</g>' +
         '<g class="rh-moon-phase-markers">' + hits + '</g>' +
-        '<circle class="rh-wheel-readout" cx="' + cx + '" cy="' + (cy + 6) + '" r="40"/>' +
-        '<g class="rh-moon-center" filter="url(#rh-mglow-' + uid + ')">' +
-          moonGlyphSvg(cx, cy - 2, discR, illum, waxing, uid, 'cen', gradId, true) +
-        '</g>' +
         nowMark +
-        '<text x="' + cx + '" y="' + (cy + 34) + '" text-anchor="middle" class="rh-wheel-title" id="rh-moon-label">' + opts.escapeHtml(label) + '</text>' +
-        '<text x="' + cx + '" y="' + (cy + 48) + '" text-anchor="middle" class="rh-wheel-sub" id="rh-moon-pct">' + Math.round(illum) + '% lit</text>' +
+        '<g class="rh-moon-center" filter="url(#rh-mglow-' + uid + ')">' +
+          moonGlyphSvg(cx, moonCy, discR, illum, waxing, uid, 'cen', gradId, true) +
+        '</g>' +
+        '<circle class="rh-wheel-readout" cx="' + cx + '" cy="' + readoutY + '" r="30"/>' +
+        '<text x="' + cx + '" y="' + (readoutY - 6) + '" text-anchor="middle" class="rh-wheel-title" id="rh-moon-label">' + opts.escapeHtml(label) + '</text>' +
+        '<text x="' + cx + '" y="' + (readoutY + 9) + '" text-anchor="middle" class="rh-wheel-sub" id="rh-moon-pct">' + Math.round(illum) + '% lit</text>' +
       '</svg>'
     );
   }
