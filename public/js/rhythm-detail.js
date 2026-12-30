@@ -12,6 +12,9 @@
   var lunar = WC.lunar;
 
   var activeClose = null;
+  var activeLens = null;
+  var closeTimer = null;
+  var FOCUSABLE_SEL = 'button:not([disabled]), textarea:not([disabled]), [contenteditable="true"], input:not([disabled]), [tabindex]:not([tabindex="-1"])';
   var TEMP_SEASONS = ['Spring', 'Summer', 'Autumn', 'Winter'];
   var GAP_DEG = 2;
 
@@ -102,12 +105,22 @@
       }
     }
 
+    var tw = opts.totalWeeks > 0 ? opts.totalWeeks : 52;
+    var progR = (ri + ro) / 2;
+    var progC = 2 * Math.PI * progR;
+    var frac = Math.min(1, Math.max(0, (opts.weekNum > 0 ? opts.weekNum : 1) / tw));
+    var progLen = Math.max(0.5, frac * progC);
+    var dashStyle = ' style="--rh-circ:' + progC.toFixed(2) + ';--rh-prog-len:' + progLen.toFixed(2) + '"';
+
     return {
       svg:
         '<svg class="rh-ring" viewBox="0 0 200 200" role="img" aria-labelledby="rh-season-title">' +
           '<circle cx="' + cx + '" cy="' + cy + '" r="' + (ro + 22) + '" class="rh-ring-plate"/>' +
           '<circle cx="' + cx + '" cy="' + cy + '" r="' + (ro + 3) + '" class="rh-ring-rim" fill="none"/>' +
           paths +
+          '<circle class="rh-season-progress" cx="' + cx + '" cy="' + cy + '" r="' + progR.toFixed(2) + '" fill="none" stroke-width="3.5"' +
+            dashStyle + ' stroke-dasharray="' + progLen.toFixed(2) + ' ' + (progC - progLen).toFixed(2) + '" ' +
+            'transform="rotate(-90 ' + cx + ' ' + cy + ')"/>' +
           '<g class="rh-week-ticks">' + weekTickSvg(cx, cy, ri, ro, opts.totalWeeks, opts.weekNum) + '</g>' +
           '<circle cx="' + cx + '" cy="' + cy + '" r="' + (ri - 6) + '" class="rh-ring-hole"/>' +
           '<text id="rh-season-title" x="' + cx + '" y="' + (cy - 4) + '" text-anchor="middle" class="rh-ring-title">' + opts.escapeHtml(opts.seasonName) + '</text>' +
@@ -146,6 +159,7 @@
         '<circle cx="' + cx + '" cy="' + cy + '" r="' + (r + 22) + '" class="rh-ring-plate"/>' +
         '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" class="rh-moon-track" fill="none" stroke-width="' + stroke + '"/>' +
         '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" class="rh-moon-lit" fill="none" stroke-width="' + stroke + '" ' +
+          'style="--rh-circ:' + C.toFixed(2) + ';--rh-prog-len:' + litLen.toFixed(2) + '" ' +
           'stroke-dasharray="' + litLen.toFixed(2) + ' ' + (C - litLen).toFixed(2) + '" transform="rotate(-90 ' + cx + ' ' + cy + ')"/>' +
         '<g>' + ticks + '</g>' +
         '<circle cx="' + newP[0].toFixed(1) + '" cy="' + newP[1].toFixed(1) + '" r="5.5" class="rh-moon-new"/>' +
@@ -184,13 +198,35 @@
     return '<div class="rh-lens-viz">' + moonLensSvg(opts) + '</div>';
   }
 
+  function mountLensPanel(lens, panel, kind, opts) {
+    var title = lensTitle(kind, opts);
+    lens.querySelector('.rh-lens-heading').textContent = title;
+    lens.querySelector('.rh-lens-body').innerHTML = lensBodyHtml(kind, opts);
+    panel.focus({ preventScroll: true });
+  }
+
   function openLens(kind, opts, trigger) {
-    if (activeClose || (kind === 'moon' && !opts.lunarOn)) return;
+    if (kind === 'moon' && !opts.lunarOn) return;
+
+    if (activeLens && activeLens.classList.contains('is-closing')) {
+      clearTimeout(closeTimer);
+      closeTimer = null;
+      activeLens._rhTrigger = trigger;
+      activeLens.classList.remove('is-closing');
+      mountLensPanel(activeLens, activeLens.querySelector('.rh-lens-panel'), kind, opts);
+      activeClose = activeLens._rhBeginClose;
+      requestAnimationFrame(function () {
+        requestAnimationFrame(function () { activeLens.classList.add('is-open'); });
+      });
+      return;
+    }
+    if (activeLens && activeLens.classList.contains('is-open')) return;
 
     var title = lensTitle(kind, opts);
     var lens = document.createElement('div');
     lens.className = 'rh-lens';
     lens.innerHTML =
+      '<div class="rh-lens-bg" aria-hidden="true"></div>' +
       '<button type="button" class="rh-lens-dismiss" aria-label="Dismiss rhythm detail"></button>' +
       '<div class="rh-lens-panel" role="dialog" aria-modal="true" aria-labelledby="rh-lens-heading" tabindex="-1">' +
         '<header class="rh-lens-head">' +
@@ -202,38 +238,89 @@
 
     var panel = lens.querySelector('.rh-lens-panel');
     var prev = document.activeElement;
-    var closed = false;
+    lens._rhTrigger = trigger;
+    lens._rhPrevFocus = prev;
+    var removing = false;
 
-    function shut() {
-      if (closed) return;
-      closed = true;
+    function trapTab(e) {
+      if (!panel.contains(document.activeElement) && document.activeElement !== panel) return;
+      var list = panel.querySelectorAll(FOCUSABLE_SEL);
+      if (!list.length) return;
+      var first = list[0];
+      var last = list[list.length - 1];
+      if (e.shiftKey && (document.activeElement === first || document.activeElement === panel)) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+
+    function finalizeRemove() {
+      if (removing) return;
+      removing = true;
+      clearTimeout(closeTimer);
+      closeTimer = null;
       activeClose = null;
+      activeLens = null;
       document.removeEventListener('keydown', onKey, true);
       document.documentElement.classList.remove('rh-lens-open');
+      var trig = lens._rhTrigger;
+      var prior = lens._rhPrevFocus;
       lens.remove();
-      if (trigger && trigger.focus) trigger.focus({ preventScroll: true });
-      else if (prev && prev.focus) prev.focus({ preventScroll: true });
+      if (trig && trig.focus) trig.focus({ preventScroll: true });
+      else if (prior && prior.focus) prior.focus({ preventScroll: true });
+    }
+
+    function beginClose() {
+      if (removing || lens.classList.contains('is-closing')) return;
+      lens.classList.remove('is-open');
+      lens.classList.add('is-closing');
+      activeClose = null;
+      clearTimeout(closeTimer);
+      closeTimer = setTimeout(finalizeRemove, 220);
     }
 
     function onKey(e) {
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
-        shut();
+        beginClose();
+        return;
       }
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      if (e.key === 'Tab') trapTab(e);
     }
 
-    lens.querySelector('.rh-lens-dismiss').addEventListener('click', shut);
-    lens.querySelector('#rh-lens-back').addEventListener('click', shut);
+    function onPanelTransitionEnd(e) {
+      if (!lens.classList.contains('is-closing')) return;
+      if (e.target !== panel) return;
+      if (e.propertyName !== 'opacity' && e.propertyName !== 'transform') return;
+      finalizeRemove();
+    }
+
+    lens.querySelector('.rh-lens-dismiss').addEventListener('click', beginClose);
+    lens.querySelector('#rh-lens-back').addEventListener('click', beginClose);
     panel.addEventListener('click', function (e) { e.stopPropagation(); });
     lens.addEventListener('click', function (e) {
-      if (e.target === lens) shut();
+      if (e.target === lens) beginClose();
     });
+    panel.addEventListener('transitionend', onPanelTransitionEnd);
 
-    activeClose = shut;
+    lens._rhBeginClose = beginClose;
+    activeLens = lens;
+    activeClose = beginClose;
     document.documentElement.classList.add('rh-lens-open');
     document.addEventListener('keydown', onKey, true);
     document.body.appendChild(lens);
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () { lens.classList.add('is-open'); });
+    });
     panel.focus({ preventScroll: true });
   }
 
