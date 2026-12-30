@@ -1794,12 +1794,17 @@ html.rh-lens-open body {
 .rh-moon-orbit { stroke: var(--line); stroke-width: 1; opacity: 0.5; }
 .rh-moon-day-tick { stroke: var(--mute); stroke-width: 1; stroke-linecap: round; opacity: 0.38; }
 .rh-moon-day-tick.maj { stroke-width: 1.25; opacity: 0.52; }
-.rh-moon-orbit-dot { fill: var(--ink); opacity: 0.92; }
-.rh-moon-now-tick { stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; opacity: 0.88; }
+.rh-moon-orbit-dot { fill: var(--ink); opacity: 0.95; }
+.rh-moon-today-tick { stroke: var(--ink); stroke-width: 2.6; stroke-linecap: round; opacity: 0.9; }
 .rh-moon-center-glow { filter: drop-shadow(0 0 12px rgba(244, 241, 230, 0.25)); }
 .rh-moon-dark-face { fill: #2a2d35; }
 .rh-moon-limb-rim { stroke: rgba(255, 255, 255, 0.16); stroke-width: 0.8; }
-.rh-moon-new-rim { fill: none; stroke: rgba(244, 241, 230, 0.55); stroke-width: 1.1; }
+.rh-moon-new-rim { fill: none; stroke: #b8b4a8; stroke-width: 1.5; opacity: 1; }
+:root[data-theme="dark"] .rh-moon-new-rim { stroke: #ece8dc; }
+.rh-moon-full-glow { stroke: #a39e90; stroke-width: 1.35; filter: drop-shadow(0 0 6px rgba(244, 241, 230, 0.5)); }
+:root[data-theme="dark"] .rh-moon-full-glow { stroke: #e0dbd0; }
+.rh-moon-phase-hit .rh-moon-new-rim { stroke-width: 1.7; stroke: #9a968a; }
+:root[data-theme="dark"] .rh-moon-phase-hit .rh-moon-new-rim { stroke: #f0ece2; }
 .rh-moon-current-ring { stroke: var(--ink); stroke-width: 1.4; opacity: 0.85; }
 .rh-moon-phase-hit {
   cursor: pointer;

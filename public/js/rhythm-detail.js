@@ -251,16 +251,22 @@
         '<defs><clipPath id="' + clipId + '"><circle cx="' + cx + '" cy="' + cy + '" r="' + R + '"/></clipPath></defs>' +
         '<g clip-path="url(#' + clipId + ')">' +
           '<circle cx="' + cx + '" cy="' + cy + '" r="' + R + '" fill="url(#' + wellId + ')"/>';
+    var isFull = p > 0.992 || Math.abs(p - 0.5) < 0.02;
     if (p < 0.008) {
-      html += '<circle class="rh-moon-dark-face" cx="' + cx + '" cy="' + cy + '" r="' + R + '"/>' +
-              '<circle class="rh-moon-new-rim" cx="' + cx + '" cy="' + cy + '" r="' + (R - 0.6) + '"/>';
-    } else if (p > 0.992) {
+      html += '<circle class="rh-moon-dark-face" cx="' + cx + '" cy="' + cy + '" r="' + R + '"/>';
+    } else if (isFull) {
       html += '<circle class="rh-moon-lit" cx="' + cx + '" cy="' + cy + '" r="' + R + '" fill="url(#' + litId + ')"' + crater + '/>';
     } else {
       html += '<circle class="rh-moon-dark-face" cx="' + cx + '" cy="' + cy + '" r="' + R + '"/>' +
               '<path class="rh-moon-lit" d="' + moonLitPathD(cx, cy, R, p) + '" fill="url(#' + litId + ')"' + crater + '/>';
     }
-    html += '</g><circle class="rh-moon-limb-rim" cx="' + cx + '" cy="' + cy + '" r="' + R + '" fill="none"/>';
+    html += '</g>';
+    if (p < 0.008) {
+      html += '<circle class="rh-moon-new-rim" cx="' + cx + '" cy="' + cy + '" r="' + R + '" fill="none"/>';
+    } else if (isFull && !flags.center) {
+      html += '<circle class="rh-moon-full-glow" cx="' + cx + '" cy="' + cy + '" r="' + R + '" fill="none"/>';
+    }
+    html += '<circle class="rh-moon-limb-rim" cx="' + cx + '" cy="' + cy + '" r="' + R + '" fill="none"/>';
     if (flags.current) {
       html += '<circle class="rh-moon-current-ring" cx="' + cx + '" cy="' + cy + '" r="' + (R + 2.4) + '" fill="none"/>';
     }
@@ -273,16 +279,16 @@
     var el = preview ? preview.el : (opts.moonEl != null ? opts.moonEl : lunar.elongationAt(opts.anchorMs));
     var label = preview ? preview.label : (opts.moonPrimary || 'Moon');
     var cx = 100;
-    var cy = 100;
-    var discR = 20;
-    var ringR = 54;
-    var tickLen = 7;
+    var cy = 84;
+    var discR = 17;
+    var ringR = 42;
+    var tickLen = 6;
     var markerR = 10;
-    var markerOut = ringR + 20;
+    var markerOut = ringR + 18;
     var phaseP = preview && preview.p != null ? preview.p : elongToPhase(el);
     var activeMk = nearestPhaseMarkerIdx(el);
     var uid = String(Math.random()).slice(2, 9);
-    var labelY = cy + discR + 16;
+    var labelY = cy + ringR + 30;
     var pctY = labelY + 11;
 
     var markers = '';
@@ -294,12 +300,20 @@
       var p1 = polar(cx, cy, ringR - (major ? tickLen + 2 : tickLen), tang);
       markers += '<line x1="' + p0[0].toFixed(1) + '" y1="' + p0[1].toFixed(1) + '" x2="' + p1[0].toFixed(1) + '" y2="' + p1[1].toFixed(1) + '" class="rh-moon-day-tick' + (major ? ' maj' : '') + '"/>';
     }
-    var orbitPos = polar(cx, cy, ringR, el);
-    var t0 = polar(cx, cy, ringR - tickLen - 2, el);
-    var t1 = polar(cx, cy, markerOut - 12, el);
+    var todayR = ringR;
+    var elN = ((el % 360) + 360) % 360;
+    var dm;
+    for (dm = 0; dm < MOON_MARKERS.length; dm++) {
+      var d = Math.abs(elN - MOON_MARKERS[dm].el);
+      if (d > 180) d = 360 - d;
+      if (d < 16) {
+        todayR = markerOut + markerR + 5;
+        break;
+      }
+    }
+    var orbitPos = polar(cx, cy, todayR, el);
     var nowMark =
-      '<line x1="' + t0[0].toFixed(1) + '" y1="' + t0[1].toFixed(1) + '" x2="' + t1[0].toFixed(1) + '" y2="' + t1[1].toFixed(1) + '" class="rh-moon-now-tick"/>' +
-      '<circle class="rh-moon-orbit-dot" cx="' + orbitPos[0].toFixed(1) + '" cy="' + orbitPos[1].toFixed(1) + '" r="2.8"/>';
+      '<circle class="rh-moon-orbit-dot" cx="' + orbitPos[0].toFixed(1) + '" cy="' + orbitPos[1].toFixed(1) + '" r="3.1"/>';
     var hits = '';
     var m;
     for (m = 0; m < MOON_MARKERS.length; m++) {
@@ -313,7 +327,7 @@
     }
 
     return (
-      '<svg class="rh-wheel rh-wheel--moon" viewBox="0 0 200 200" role="img" aria-label="Lunar phase wheel">' +
+      '<svg class="rh-wheel rh-wheel--moon" viewBox="0 0 200 212" role="img" aria-label="Lunar phase wheel">' +
         moonDefs(uid) +
         '<circle class="rh-moon-orbit" cx="' + cx + '" cy="' + cy + '" r="' + ringR + '" fill="none"/>' +
         '<g class="rh-moon-phase-markers">' + hits + '</g>' +
