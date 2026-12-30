@@ -1629,6 +1629,244 @@ textarea:focus { border-color: var(--chrome); }
   outline: 2px solid var(--chrome);
   outline-offset: 2px;
 }
+:root[data-theme="dark"] .rt-tile {
+  background: #232320;
+  border-color: rgba(255, 255, 255, .09);
+}
+:root[data-theme="dark"] .wk-hero,
+:root[data-theme="dark"] .wk-prog-card,
+:root[data-theme="dark"] .note-card,
+:root[data-theme="dark"] .cal,
+:root[data-theme="dark"] .set-card {
+  box-shadow: 0 2px 12px rgba(0, 0, 0, .42), inset 0 1px 0 rgba(255, 255, 255, .05);
+}
+:root[data-theme="dark"] .seg:not(.compact) button:not(.on) {
+  background: #242421;
+  border-color: rgba(255, 255, 255, .10);
+}
+:root[data-theme="dark"] .seg.compact {
+  background: #121210;
+  border-color: rgba(255, 255, 255, .08);
+}
+:root[data-theme="dark"] .seg.compact button:not(.on) {
+  background: transparent;
+  border-color: transparent;
+}
+:root[data-theme="dark"] .sea-opt:not(.on) {
+  background: #141412;
+  border-color: rgba(255, 255, 255, .07);
+}
+:root[data-theme="dark"] .sea-opt.on {
+  background: #262622;
+  border-color: rgba(255, 255, 255, .36);
+}
+.rt-lbl {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .09em;
+  text-transform: uppercase;
+  color: var(--mute);
+  line-height: 1.1;
+}
+.rt-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+.rt-val {
+  margin-top: 5px;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--ink);
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rt-sub {
+  margin-top: 3px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--mute);
+  line-height: 1.3;
+}
+.act-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+.act-btn {
+  padding: 6.5px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border-card);
+  background: var(--pill-bg);
+  color: var(--pill-ink);
+  box-shadow: var(--pill-sh);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.15;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform .12s var(--ez), background var(--t1) var(--ez), border-color var(--t1) var(--ez), opacity var(--t1) var(--ez);
+}
+.act-btn:active { transform: scale(.96); }
+.act-btn.on,
+.act-btn.primary {
+  background: var(--ink);
+  color: var(--bg);
+  border-color: var(--ink);
+}
+.set-card-head {
+  padding: 2px 0 8px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+}
+.sr-file {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+.paste-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--mute);
+  padding: 0 2px;
+}
+.mini-x {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--card-soft);
+  color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+}
+.mini-x:active { transform: scale(.93); }
+.paste-err {
+  font-size: 12px;
+  font-weight: 600;
+  color: #b42318;
+  background: color-mix(in srgb, #b42318 9%, var(--card));
+  border: 1px solid color-mix(in srgb, #b42318 25%, transparent);
+  border-radius: 8px;
+  padding: 7px 10px;
+}
+[data-theme="dark"] .paste-err {
+  color: #fda29b;
+  background: color-mix(in srgb, #f04438 14%, var(--card));
+}
+.act-btn.danger {
+  background: #b42318;
+  color: #ffffff;
+  border-color: #b42318;
+}
+.bk-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin-top: 8px;
+  padding: 11px 12px;
+  border-radius: 12px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
+.bk-drawer textarea {
+  min-height: 68px;
+  margin: 0;
+  font-size: 12.5px;
+  border: 1.5px solid var(--border-card);
+  border-radius: 9px;
+  background: var(--card);
+  color: var(--ink);
+  outline: none;
+}
+.bk-drawer textarea:focus { border-color: var(--ink); }
+.note-ed ol { margin: 4px 0 4px 18px; padding: 0; }
+.note-ed s { opacity: .68; }
+.note-stat.warn { color: #b45309; font-weight: 700; }
+[data-theme="dark"] .note-stat.warn { color: #fbbf24; }
+:root[data-theme="dark"] .row.r1 .wk-strip { background: color-mix(in srgb, var(--r1) 20%, var(--card)); }
+:root[data-theme="dark"] .row.r2 .wk-strip { background: color-mix(in srgb, var(--r2) 22%, var(--card)); }
+:root[data-theme="dark"] .row.r3 .wk-strip { background: color-mix(in srgb, var(--r3) 18%, var(--card)); }
+
+/* Distraction-free floating focus note modal */
+.nf-ov {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: calc(20px + var(--safe-top)) 16px 16px;
+  background: rgba(18, 18, 16, .34);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+:root[data-theme="dark"] .nf-ov {
+  background: rgba(0, 0, 0, .54);
+}
+.nf-card {
+  width: 100%;
+  max-width: 440px;
+  background: var(--card);
+  border: 1px solid var(--border-card);
+  border-radius: var(--rad-lg);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, .24), 0 4px 14px rgba(0, 0, 0, .1);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.nf-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.nf-title {
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: -.01em;
+  color: var(--ink);
+}
+.nf-done {
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.nf-done:active { transform: scale(.96); }
+.nf-card .note-card {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.nf-card .note-ed {
+  min-height: 210px;
+  max-height: 44dvh;
+  overflow-y: auto;
+  font-size: 15px;
+  line-height: 1.55;
+  padding: 14px;
+}
 
 /* Rhythm lens v3 — circular dial plate on frosted blur */
 html.rh-lens-open,
@@ -1845,10 +2083,6 @@ html.rh-lens-open body {
 .rh-moon-phase-hit.rh-moon-phase-hit--purnima.is-phase-active { opacity: 1; }
 .rh-moon-current-ring { stroke-width: 1.8; }
 .rh-moon-new-rim { stroke-width: 1.25; }
-:root[data-theme="dark"] .rt-tile {
-  background: #232320;
-  border-color: rgba(255, 255, 255, .09);
-}
 
 /* Reorganized Season & Moon Tile Header + Visual Tithi Number Badge */
 .rt-head {
