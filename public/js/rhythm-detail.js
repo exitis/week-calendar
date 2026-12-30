@@ -303,8 +303,14 @@
     var phaseP = preview && preview.p != null ? preview.p : elongToPhase(el);
     var activeMk = nearestPhaseMarkerIdx(el);
     var uid = String(Math.random()).slice(2, 9);
-    var labelY = cy + markerOrbitR + markerR + markerGap;
-    var pctY = labelY + 11;
+    var rimPad = 2.1;
+    var readoutClear = 8;
+    var titleBand = 11;
+    var subBand = 10;
+    var markerOuterY = cy + markerOrbitR + markerR + rimPad;
+    var labelTop = markerOuterY + readoutClear;
+    var pctTop = labelTop + titleBand + 4;
+    var viewH = Math.ceil(pctTop + subBand + 10);
 
     var markers = '';
     var t;
@@ -342,7 +348,7 @@
     }
 
     return (
-      '<svg class="rh-wheel rh-wheel--moon" viewBox="0 0 200 220" role="img" aria-label="Lunar phase wheel">' +
+      '<svg class="rh-wheel rh-wheel--moon" viewBox="0 0 200 ' + viewH + '" role="img" aria-label="Lunar phase wheel">' +
         moonDefs(uid) +
         '<circle class="rh-moon-orbit" cx="' + cx + '" cy="' + cy + '" r="' + ringR + '" fill="none"/>' +
         '<g class="rh-moon-ticks">' + markers + '</g>' +
@@ -352,8 +358,8 @@
           moonDiscSvg(cx, cy, discR, phaseP, uid, 'cen', { center: true }) +
         '</g>' +
         '<g class="rh-moon-readout">' +
-          '<text x="' + cx + '" y="' + labelY + '" text-anchor="middle" class="rh-wheel-title rh-moon-readout-title" id="rh-moon-label">' + opts.escapeHtml(label) + '</text>' +
-          '<text x="' + cx + '" y="' + pctY + '" text-anchor="middle" class="rh-wheel-sub rh-moon-readout-sub" id="rh-moon-pct">' + Math.round(illum) + '% lit</text>' +
+          '<text x="' + cx + '" y="' + labelTop + '" dominant-baseline="hanging" text-anchor="middle" class="rh-wheel-title rh-moon-readout-title" id="rh-moon-label">' + opts.escapeHtml(label) + '</text>' +
+          '<text x="' + cx + '" y="' + pctTop + '" dominant-baseline="hanging" text-anchor="middle" class="rh-wheel-sub rh-moon-readout-sub" id="rh-moon-pct">' + Math.round(illum) + '% lit</text>' +
         '</g>' +
       '</svg>'
     );

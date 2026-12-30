@@ -1720,6 +1720,9 @@ html.rh-lens-open body {
   height: auto;
   display: block;
 }
+.rh-lens-float:has(.rh-dial-plate--moon) {
+  width: min(328px, calc(100% - 20px));
+}
 .rh-lens.is-open .rh-lens-float {
   opacity: 1;
   transform: none;
