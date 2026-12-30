@@ -221,18 +221,9 @@
   function moonDefs(uid) {
     return (
       '<defs>' +
-        '<radialGradient id="rh-mwell-' + uid + '" cx="38%" cy="32%" r="68%">' +
-          '<stop offset="0%" stop-color="#161A22"/>' +
-          '<stop offset="100%" stop-color="#0B0D12"/>' +
-        '</radialGradient>' +
         '<radialGradient id="rh-mlit-' + uid + '" cx="34%" cy="28%" r="72%">' +
           '<stop offset="0%" stop-color="#F4F1E6"/>' +
           '<stop offset="58%" stop-color="#E8E4D8"/>' +
-          '<stop offset="100%" stop-color="#CFCBBE"/>' +
-        '</radialGradient>' +
-        '<radialGradient id="rh-mlit-orbit-' + uid + '" cx="36%" cy="30%" r="78%">' +
-          '<stop offset="0%" stop-color="#F4F1E6"/>' +
-          '<stop offset="50%" stop-color="#E8E4D8"/>' +
           '<stop offset="100%" stop-color="#CFCBBE"/>' +
         '</radialGradient>' +
         '<filter id="rh-crater-' + uid + '" x="-30%" y="-30%" width="160%" height="160%">' +
@@ -247,42 +238,30 @@
   function moonDiscSvg(cx, cy, R, p, uid, clipKey, flags) {
     flags = flags || {};
     var clipId = 'rh-mc-' + uid + '-' + clipKey;
-    var wellId = 'rh-mwell-' + uid;
     var litId = 'rh-mlit-' + uid;
-    var orbitLitId = 'rh-mlit-orbit-' + uid;
     var crater = flags.center ? ' filter="url(#rh-crater-' + uid + ')"' : '';
     p = ((p % 1) + 1) % 1;
+    var isNew = p < 0.008;
     var isFull = p > 0.992 || Math.abs(p - 0.5) < 0.02;
-    var discClass = 'rh-moon-disc';
-    if (flags.orbitMarker && isFull) discClass += ' rh-moon-disc--orbit-full';
     var html =
-      '<g class="' + discClass + '">' +
+      '<g class="rh-moon-disc">' +
         '<defs><clipPath id="' + clipId + '"><circle cx="' + cx + '" cy="' + cy + '" r="' + R + '"/></clipPath></defs>' +
-        '<g clip-path="url(#' + clipId + ')">';
-    if (isFull && flags.orbitMarker) {
-      html += '<circle class="rh-moon-lit rh-moon-orbit-full-face" cx="' + cx + '" cy="' + cy + '" r="' + R + '" fill="url(#' + orbitLitId + ')"/>';
-    } else {
-      html += '<circle cx="' + cx + '" cy="' + cy + '" r="' + R + '" fill="url(#' + wellId + ')"/>';
-    if (p < 0.008) {
-      html += '<circle class="rh-moon-dark-face" cx="' + cx + '" cy="' + cy + '" r="' + R + '"/>';
-    } else if (isFull) {
-      html += '<circle class="rh-moon-lit" cx="' + cx + '" cy="' + cy + '" r="' + R + '" fill="url(#' + litId + ')"' + crater + '/>';
-    } else {
-      html += '<circle class="rh-moon-dark-face" cx="' + cx + '" cy="' + cy + '" r="' + R + '"/>' +
-              '<path class="rh-moon-lit" d="' + moonLitPathD(cx, cy, R, p) + '" fill="url(#' + litId + ')"' + crater + '/>';
-    }
+        '<g clip-path="url(#' + clipId + ')">' +
+          '<circle class="rh-moon-dark-face" cx="' + cx + '" cy="' + cy + '" r="' + R + '"/>';
+    if (!isNew) {
+      if (isFull) {
+        html += '<circle class="rh-moon-lit" cx="' + cx + '" cy="' + cy + '" r="' + R + '" fill="url(#' + litId + ')"' + crater + '/>';
+      } else {
+        html += '<path class="rh-moon-lit" d="' + moonLitPathD(cx, cy, R, p) + '" fill="url(#' + litId + ')"' + crater + '/>';
+      }
     }
     html += '</g>';
-    if (p < 0.008) {
+    html += '<circle class="rh-moon-limb-rim" cx="' + cx + '" cy="' + cy + '" r="' + R + '" fill="none"/>';
+    if (isNew) {
       html += '<circle class="rh-moon-new-rim" cx="' + cx + '" cy="' + cy + '" r="' + R + '" fill="none"/>';
-    } else if (isFull && !flags.center) {
-      html += '<circle class="rh-moon-full-glow" cx="' + cx + '" cy="' + cy + '" r="' + R + '" fill="none"/>';
     }
-    if (!(isFull && flags.orbitMarker)) {
-      html += '<circle class="rh-moon-limb-rim" cx="' + cx + '" cy="' + cy + '" r="' + R + '" fill="none"/>';
-    }
-    if (flags.current) {
-      html += '<circle class="rh-moon-current-ring" cx="' + cx + '" cy="' + cy + '" r="' + (R + 2.4) + '" fill="none"/>';
+    if (flags.active) {
+      html += '<circle class="rh-moon-current-ring" cx="' + cx + '" cy="' + cy + '" r="' + (R + 2) + '" fill="none"/>';
     }
     html += '</g>';
     return html;
@@ -321,20 +300,25 @@
       var p1 = polar(cx, cy, ringR - (major ? tickLen + 2 : tickLen), tang);
       markers += '<line x1="' + p0[0].toFixed(1) + '" y1="' + p0[1].toFixed(1) + '" x2="' + p1[0].toFixed(1) + '" y2="' + p1[1].toFixed(1) + '" class="rh-moon-day-tick' + (major ? ' maj' : '') + '"/>';
     }
-    var todayR = ringR;
     var elN = ((el % 360) + 360) % 360;
+    var nearCardinal = false;
     var dm;
     for (dm = 0; dm < MOON_MARKERS.length; dm++) {
       var d = Math.abs(elN - MOON_MARKERS[dm].el);
       if (d > 180) d = 360 - d;
       if (d < 16) {
-        todayR = markerOrbitR + markerR + 5;
+        nearCardinal = true;
         break;
       }
     }
-    var orbitPos = polar(cx, cy, todayR, el);
-    var nowMark =
-      '<circle class="rh-moon-orbit-dot" cx="' + orbitPos[0].toFixed(1) + '" cy="' + orbitPos[1].toFixed(1) + '" r="3.1"/>';
+    var todayTick = '';
+    if (!nearCardinal) {
+      var tp0 = polar(cx, cy, ringR, elN);
+      var tp1 = polar(cx, cy, ringR - tickLen - 3, elN);
+      todayTick =
+        '<line x1="' + tp0[0].toFixed(1) + '" y1="' + tp0[1].toFixed(1) + '" ' +
+        'x2="' + tp1[0].toFixed(1) + '" y2="' + tp1[1].toFixed(1) + '" class="rh-moon-today-tick"/>';
+    }
     var hits = '';
     var m;
     for (m = 0; m < MOON_MARKERS.length; m++) {
@@ -343,7 +327,7 @@
       var on = m === activeMk;
       hits +=
         '<g role="button" tabindex="0" class="rh-moon-phase-hit' + (mk.id === 'full' ? ' rh-moon-phase-hit--purnima' : '') + (on ? ' is-phase-active' : '') + '" data-moon-phase="' + m + '" aria-label="' + opts.escapeHtml(mk.label) + '">' +
-          moonDiscSvg(pos[0], pos[1], markerR, mk.p, uid, 'p' + m, { current: on, orbitMarker: true }) +
+          moonDiscSvg(pos[0], pos[1], markerR, mk.p, uid, 'p' + m, { active: on }) +
         '</g>';
     }
 
@@ -351,11 +335,10 @@
       '<svg class="rh-wheel rh-wheel--moon" viewBox="0 0 200 ' + viewH + '" role="img" aria-label="Lunar phase wheel">' +
         moonDefs(uid) +
         '<circle class="rh-moon-orbit" cx="' + cx + '" cy="' + cy + '" r="' + ringR + '" fill="none"/>' +
-        '<g class="rh-moon-ticks">' + markers + '</g>' +
-        nowMark +
+        '<g class="rh-moon-ticks">' + markers + todayTick + '</g>' +
         '<g class="rh-moon-phase-markers">' + hits + '</g>' +
-        '<g class="rh-moon-center rh-moon-center-glow">' +
-          moonDiscSvg(cx, cy, discR, phaseP, uid, 'cen', { center: true }) +
+        '<g class="rh-moon-center">' +
+          moonDiscSvg(cx, cy, discR, phaseP, uid, 'cen', { center: true, active: true }) +
         '</g>' +
         '<g class="rh-moon-readout">' +
           '<text x="' + cx + '" y="' + labelTop + '" dominant-baseline="hanging" text-anchor="middle" class="rh-wheel-title rh-moon-readout-title" id="rh-moon-label">' + opts.escapeHtml(label) + '</text>' +
