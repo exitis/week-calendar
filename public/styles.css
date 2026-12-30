@@ -47,6 +47,10 @@
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --rh-lens-scrim: rgba(20, 18, 14, 0.33);
   --rh-readout-bg: color-mix(in srgb, var(--card) 88%, var(--ink) 12%);
+  --dial-plate: rgba(255, 252, 246, 0.94);
+  --dial-rim: rgba(20, 18, 14, 0.10);
+  --dial-rim-highlight: rgba(255, 255, 255, 0.70);
+  --dial-shadow: 0 1px 2px rgba(15, 18, 24, 0.10), 0 12px 28px -8px rgba(15, 18, 24, 0.22), 0 32px 64px -20px rgba(15, 18, 24, 0.20);
   --t1: .15s;
   --t2: .26s;
   --t3: .38s;
@@ -83,6 +87,10 @@
   color-scheme: dark;
   --rh-lens-scrim: rgba(0, 0, 0, 0.54);
   --rh-readout-bg: color-mix(in srgb, var(--card) 72%, #000 28%);
+  --dial-plate: rgba(34, 36, 42, 0.94);
+  --dial-rim: rgba(255, 255, 255, 0.12);
+  --dial-rim-highlight: rgba(255, 255, 255, 0.14);
+  --dial-shadow: 0 1px 2px rgba(0, 0, 0, 0.40), 0 16px 36px -10px rgba(0, 0, 0, 0.55), 0 36px 72px -24px rgba(0, 0, 0, 0.45);
 }
 
 * {
@@ -1622,7 +1630,7 @@ textarea:focus { border-color: var(--chrome); }
   outline-offset: 2px;
 }
 
-/* Rhythm lens v2 — frameless floating wheel on frosted blur */
+/* Rhythm lens v3 — circular dial plate on frosted blur */
 html.rh-lens-open,
 html.rh-lens-open body {
   overflow: hidden;
@@ -1692,6 +1700,26 @@ html.rh-lens-open body {
   transition: opacity 240ms var(--ease-out), transform 240ms var(--ease-out);
   pointer-events: auto;
 }
+.rh-dial-plate {
+  border-radius: 50%;
+  background: var(--dial-plate);
+  box-shadow:
+    inset 0 1px 0 var(--dial-rim-highlight),
+    0 0 0 1px var(--dial-rim),
+    var(--dial-shadow);
+  width: 100%;
+  aspect-ratio: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  overflow: visible;
+}
+.rh-dial-plate .rh-wheel {
+  width: 100%;
+  height: auto;
+  display: block;
+}
 .rh-lens.is-open .rh-lens-float {
   opacity: 1;
   transform: none;
@@ -1722,26 +1750,19 @@ html.rh-lens-open body {
   opacity: 0.9;
 }
 .rh-wheel--moon .rh-moon-readout-title {
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 800;
-  paint-order: stroke fill;
-  stroke: color-mix(in srgb, var(--bg) 70%, transparent);
-  stroke-width: 4px;
-  stroke-linejoin: round;
 }
 .rh-wheel--moon .rh-moon-readout-sub {
   font-size: 10px;
   font-weight: 700;
-  paint-order: stroke fill;
-  stroke: color-mix(in srgb, var(--bg) 70%, transparent);
-  stroke-width: 3px;
-  stroke-linejoin: round;
 }
 .rh-wheel-title {
   font-size: 14px;
   font-weight: 800;
   fill: var(--ink);
   font-family: var(--sans);
+  font-variant-numeric: tabular-nums;
 }
 .rh-wheel-sub {
   font-size: 11px;
@@ -1749,15 +1770,16 @@ html.rh-lens-open body {
   fill: var(--ink);
   font-family: var(--sans);
   opacity: 0.82;
+  font-variant-numeric: tabular-nums;
 }
 .rh-sector {
   cursor: pointer;
-  opacity: 0.38;
+  opacity: 0.42;
   filter: saturate(0.72) brightness(0.92);
   transition: opacity 160ms var(--ease-out), filter 160ms var(--ease-out), transform 160ms var(--ease-out);
   outline: none;
 }
-.rh-sector:hover { opacity: 0.55; }
+.rh-sector:hover { opacity: 0.52; }
 .rh-sector:active { transform: scale(0.99); transform-origin: center; }
 .rh-sector.is-active {
   opacity: 1;
@@ -1769,30 +1791,26 @@ html.rh-lens-open body {
 }
 .rh-week-tick { stroke: var(--mute); stroke-width: 1.2; stroke-linecap: round; opacity: 0.7; }
 .rh-week-tick.on { stroke: var(--ink); stroke-width: 3; opacity: 1; }
-.rh-moon-orbit { stroke: var(--line); stroke-width: 1; opacity: 0.55; }
-.rh-moon-day-tick { stroke: var(--mute); stroke-width: 1; stroke-linecap: round; opacity: 0.42; }
-.rh-moon-now-tick { stroke: var(--ink); stroke-width: 3.2; stroke-linecap: round; opacity: 0.95; }
-.rh-moon-now .rh-moon-rim { stroke-width: 2; stroke: var(--ink); }
-.rh-moon-now { filter: drop-shadow(0 0 5px color-mix(in srgb, var(--lun-full) 55%, transparent)); }
-.rh-moon-glow-flood { flood-color: var(--lun-full); }
-.rh-moon-center .rh-moon-rim { stroke-width: 1; opacity: 0.5; }
-.rh-moon-shadow { fill: color-mix(in srgb, var(--mute) 72%, var(--card) 28%); }
-.rh-moon-hollow { fill: color-mix(in srgb, var(--card) 55%, transparent); stroke: var(--lun-full); stroke-width: 1.6; }
-.rh-moon-lit-surf { fill: var(--lun-full); }
-.rh-moon-grad-hi { stop-color: #fff8e6; }
-.rh-moon-grad-mid { stop-color: #f0c86a; }
-.rh-moon-grad-lo { stop-color: #c9922e; }
-:root[data-theme="dark"] .rh-moon-grad-hi { stop-color: #fff5d6; }
-:root[data-theme="dark"] .rh-moon-grad-mid { stop-color: #f5c451; }
-:root[data-theme="dark"] .rh-moon-grad-lo { stop-color: #a87818; }
-.rh-moon-rim { stroke: color-mix(in srgb, var(--ink) 28%, transparent); stroke-width: 1.1; }
+.rh-moon-orbit { stroke: var(--line); stroke-width: 1; opacity: 0.5; }
+.rh-moon-day-tick { stroke: var(--mute); stroke-width: 1; stroke-linecap: round; opacity: 0.38; }
+.rh-moon-day-tick.maj { stroke-width: 1.25; opacity: 0.52; }
+.rh-moon-orbit-dot { fill: var(--ink); opacity: 0.92; }
+.rh-moon-now-tick { stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; opacity: 0.88; }
+.rh-moon-center-glow { filter: drop-shadow(0 0 12px rgba(244, 241, 230, 0.25)); }
+.rh-moon-dark-face { fill: #2a2d35; }
+.rh-moon-limb-rim { stroke: rgba(255, 255, 255, 0.16); stroke-width: 0.8; }
+.rh-moon-new-rim { fill: none; stroke: rgba(244, 241, 230, 0.55); stroke-width: 1.1; }
+.rh-moon-current-ring { stroke: var(--ink); stroke-width: 1.4; opacity: 0.85; }
 .rh-moon-phase-hit {
   cursor: pointer;
   outline: none;
-  transition: transform 160ms var(--ease-out);
+  transition: transform 160ms var(--ease-out), opacity 160ms var(--ease-out);
+  opacity: 0.5;
 }
-.rh-moon-phase-hit:hover { transform: scale(1.14); }
-.rh-moon-phase-hit:active { transform: scale(0.92); }
+.rh-moon-phase-hit.is-phase-active { opacity: 1; }
+.rh-moon-phase-hit:hover { transform: scale(1.1); opacity: 0.72; }
+.rh-moon-phase-hit.is-phase-active:hover { opacity: 1; }
+.rh-moon-phase-hit:active { transform: scale(0.94); }
 .rh-moon-phase-hit:focus-visible { filter: drop-shadow(0 0 0 2px var(--chrome)); }
 :root[data-theme="dark"] .rt-tile {
   background: #232320;
