@@ -1803,6 +1803,19 @@ html.rh-lens-open body {
 :root[data-theme="dark"] .rh-moon-new-rim { stroke: #ece8dc; }
 .rh-moon-full-glow { stroke: #a39e90; stroke-width: 1.35; filter: drop-shadow(0 0 6px rgba(244, 241, 230, 0.5)); }
 :root[data-theme="dark"] .rh-moon-full-glow { stroke: #e0dbd0; }
+.rh-moon-phase-hit .rh-moon-full-glow {
+  stroke: #3d3a34;
+  stroke-width: 2.05;
+  opacity: 1;
+  filter: drop-shadow(0 0.8px 0.6px rgba(26, 24, 20, 0.42));
+}
+:root[data-theme="dark"] .rh-moon-phase-hit .rh-moon-full-glow {
+  stroke: #ece8dc;
+  stroke-width: 1.7;
+  filter: drop-shadow(0 0 5px rgba(236, 232, 220, 0.28));
+}
+.rh-moon-phase-hit .rh-moon-lit { stroke: rgba(74, 71, 64, 0.22); stroke-width: 0.45; }
+:root[data-theme="dark"] .rh-moon-phase-hit .rh-moon-lit { stroke: rgba(236, 232, 220, 0.18); }
 .rh-moon-phase-hit .rh-moon-new-rim { stroke-width: 1.7; stroke: #9a968a; }
 :root[data-theme="dark"] .rh-moon-phase-hit .rh-moon-new-rim { stroke: #f0ece2; }
 .rh-moon-current-ring { stroke: var(--ink); stroke-width: 1.4; opacity: 0.85; }

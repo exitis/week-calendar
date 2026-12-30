@@ -284,11 +284,11 @@
     var ringR = 42;
     var tickLen = 6;
     var markerR = 10;
-    var markerOut = ringR + 18;
+    var markerOrbitR = ringR;
     var phaseP = preview && preview.p != null ? preview.p : elongToPhase(el);
     var activeMk = nearestPhaseMarkerIdx(el);
     var uid = String(Math.random()).slice(2, 9);
-    var labelY = cy + ringR + 30;
+    var labelY = cy + ringR + markerR + 16;
     var pctY = labelY + 11;
 
     var markers = '';
@@ -307,7 +307,7 @@
       var d = Math.abs(elN - MOON_MARKERS[dm].el);
       if (d > 180) d = 360 - d;
       if (d < 16) {
-        todayR = markerOut + markerR + 5;
+        todayR = ringR + markerR + 5;
         break;
       }
     }
@@ -318,7 +318,7 @@
     var m;
     for (m = 0; m < MOON_MARKERS.length; m++) {
       var mk = MOON_MARKERS[m];
-      var pos = polar(cx, cy, markerOut, mk.el);
+      var pos = polar(cx, cy, markerOrbitR, mk.el);
       var on = m === activeMk;
       hits +=
         '<g role="button" tabindex="0" class="rh-moon-phase-hit' + (on ? ' is-phase-active' : '') + '" data-moon-phase="' + m + '" aria-label="' + opts.escapeHtml(mk.label) + '">' +
