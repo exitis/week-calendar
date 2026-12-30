@@ -255,7 +255,8 @@
     if (p < 0.008) {
       html += '<circle class="rh-moon-dark-face" cx="' + cx + '" cy="' + cy + '" r="' + R + '"/>';
     } else if (isFull) {
-      html += '<circle class="rh-moon-lit" cx="' + cx + '" cy="' + cy + '" r="' + R + '" fill="url(#' + litId + ')"' + crater + '/>';
+      var fullFill = flags.orbitMarker ? '#F4F1E6' : 'url(#' + litId + ')';
+      html += '<circle class="rh-moon-lit rh-moon-orbit-full-face" cx="' + cx + '" cy="' + cy + '" r="' + R + '" fill="' + fullFill + '"' + crater + '/>';
     } else {
       html += '<circle class="rh-moon-dark-face" cx="' + cx + '" cy="' + cy + '" r="' + R + '"/>' +
               '<path class="rh-moon-lit" d="' + moonLitPathD(cx, cy, R, p) + '" fill="url(#' + litId + ')"' + crater + '/>';
@@ -266,7 +267,9 @@
     } else if (isFull && !flags.center) {
       html += '<circle class="rh-moon-full-glow" cx="' + cx + '" cy="' + cy + '" r="' + R + '" fill="none"/>';
     }
-    html += '<circle class="rh-moon-limb-rim" cx="' + cx + '" cy="' + cy + '" r="' + R + '" fill="none"/>';
+    if (!(isFull && flags.orbitMarker)) {
+      html += '<circle class="rh-moon-limb-rim" cx="' + cx + '" cy="' + cy + '" r="' + R + '" fill="none"/>';
+    }
     if (flags.current) {
       html += '<circle class="rh-moon-current-ring" cx="' + cx + '" cy="' + cy + '" r="' + (R + 2.4) + '" fill="none"/>';
     }
@@ -284,11 +287,12 @@
     var ringR = 42;
     var tickLen = 6;
     var markerR = 10;
-    var markerOrbitR = ringR;
+    var markerGap = 8;
+    var markerOrbitR = ringR + markerR + markerGap;
     var phaseP = preview && preview.p != null ? preview.p : elongToPhase(el);
     var activeMk = nearestPhaseMarkerIdx(el);
     var uid = String(Math.random()).slice(2, 9);
-    var labelY = cy + ringR + markerR + 16;
+    var labelY = cy + markerOrbitR + markerR + markerGap;
     var pctY = labelY + 11;
 
     var markers = '';
@@ -307,7 +311,7 @@
       var d = Math.abs(elN - MOON_MARKERS[dm].el);
       if (d > 180) d = 360 - d;
       if (d < 16) {
-        todayR = ringR + markerR + 5;
+        todayR = markerOrbitR + markerR + 5;
         break;
       }
     }
@@ -322,17 +326,17 @@
       var on = m === activeMk;
       hits +=
         '<g role="button" tabindex="0" class="rh-moon-phase-hit' + (on ? ' is-phase-active' : '') + '" data-moon-phase="' + m + '" aria-label="' + opts.escapeHtml(mk.label) + '">' +
-          moonDiscSvg(pos[0], pos[1], markerR, mk.p, uid, 'p' + m, { current: on }) +
+          moonDiscSvg(pos[0], pos[1], markerR, mk.p, uid, 'p' + m, { current: on, orbitMarker: true }) +
         '</g>';
     }
 
     return (
-      '<svg class="rh-wheel rh-wheel--moon" viewBox="0 0 200 212" role="img" aria-label="Lunar phase wheel">' +
+      '<svg class="rh-wheel rh-wheel--moon" viewBox="0 0 200 220" role="img" aria-label="Lunar phase wheel">' +
         moonDefs(uid) +
         '<circle class="rh-moon-orbit" cx="' + cx + '" cy="' + cy + '" r="' + ringR + '" fill="none"/>' +
-        '<g class="rh-moon-phase-markers">' + hits + '</g>' +
-        nowMark +
         '<g class="rh-moon-ticks">' + markers + '</g>' +
+        nowMark +
+        '<g class="rh-moon-phase-markers">' + hits + '</g>' +
         '<g class="rh-moon-center rh-moon-center-glow">' +
           moonDiscSvg(cx, cy, discR, phaseP, uid, 'cen', { center: true }) +
         '</g>' +

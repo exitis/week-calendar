@@ -1814,8 +1814,9 @@ html.rh-lens-open body {
   stroke-width: 1.7;
   filter: drop-shadow(0 0 5px rgba(236, 232, 220, 0.28));
 }
-.rh-moon-phase-hit .rh-moon-lit { stroke: rgba(74, 71, 64, 0.22); stroke-width: 0.45; }
-:root[data-theme="dark"] .rh-moon-phase-hit .rh-moon-lit { stroke: rgba(236, 232, 220, 0.18); }
+.rh-moon-orbit-full-face { stroke: none; }
+.rh-moon-phase-hit .rh-moon-lit:not(.rh-moon-orbit-full-face) { stroke: rgba(74, 71, 64, 0.22); stroke-width: 0.45; }
+:root[data-theme="dark"] .rh-moon-phase-hit .rh-moon-lit:not(.rh-moon-orbit-full-face) { stroke: rgba(236, 232, 220, 0.18); }
 .rh-moon-phase-hit .rh-moon-new-rim { stroke-width: 1.7; stroke: #9a968a; }
 :root[data-theme="dark"] .rh-moon-phase-hit .rh-moon-new-rim { stroke: #f0ece2; }
 .rh-moon-current-ring { stroke: var(--ink); stroke-width: 1.4; opacity: 0.85; }
