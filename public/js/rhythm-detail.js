@@ -145,7 +145,7 @@
       var c = catalog[i];
       var on = i === activeIdx;
       var riu = ri;
-      var rou = on ? ro + 7 : ro;
+      var rou = on ? ro + 11 : ro - 2;
       var midDoy = Math.floor((c.startDoy + c.endDoy) / 2);
       var col = colors.weekColor(yearMsForDoy(year, midDoy) + 3 * dates.DAY_MS, opts.isDark, opts.hemi).solid;
       paths +=
@@ -165,29 +165,81 @@
     );
   }
 
-  function moonDiscMarkup(cx, cy, r, illum, elDeg, uid) {
-    var lit = Math.max(0, Math.min(100, illum)) / 100;
-    var waxing = elDeg < 180;
-    var dx = (waxing ? 1 : -1) * (1 - lit) * 1.85 * r;
-    var clipId = 'rh-mclip-' + uid;
-    return (
-      '<defs><clipPath id="' + clipId + '"><circle cx="' + cx + '" cy="' + cy + '" r="' + r + '"/></clipPath></defs>' +
-      '<circle class="rh-moon-base" cx="' + cx + '" cy="' + cy + '" r="' + r + '"/>' +
-      '<circle class="rh-moon-lit" cx="' + (cx + dx).toFixed(2) + '" cy="' + cy + '" r="' + r + '" clip-path="url(#' + clipId + ')"/>' +
-      '<circle class="rh-moon-rim" cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="none"/>'
-    );
+  function moonPhaseLitPath(cx, cy, R, illum, waxing) {
+    var f = Math.max(0, Math.min(100, illum)) / 100;
+    if (f >= 0.999) {
+      return 'M ' + (cx - R) + ' ' + cy + ' a ' + R + ' ' + R + ' 0 1 0 ' + (2 * R) + ' 0 a ' + R + ' ' + R + ' 0 1 0 ' + (-2 * R) + ' 0 z';
+    }
+    if (f <= 0.001) return '';
+    if (Math.abs(f - 0.5) < 0.025) {
+      if (waxing) {
+        return 'M ' + cx + ' ' + (cy - R) + ' A ' + R + ' ' + R + ' 0 0 1 ' + (cx + R) + ' ' + cy +
+          ' A ' + R + ' ' + R + ' 0 0 1 ' + cx + ' ' + (cy + R) + ' L ' + cx + ' ' + (cy - R) + ' Z';
+      }
+      return 'M ' + cx + ' ' + (cy - R) + ' A ' + R + ' ' + R + ' 0 0 0 ' + (cx - R) + ' ' + cy +
+        ' A ' + R + ' ' + R + ' 0 0 0 ' + cx + ' ' + (cy + R) + ' L ' + cx + ' ' + (cy - R) + ' Z';
+    }
+    var k = 2 * f - 1;
+    var kr = Math.abs(k) * R;
+    var top = cy - R;
+    var bot = cy + R;
+    if (waxing) {
+      if (f < 0.5) {
+        return 'M ' + cx + ' ' + top + ' A ' + R + ' ' + R + ' 0 0 1 ' + (cx + R) + ' ' + cy +
+          ' A ' + R + ' ' + R + ' 0 0 1 ' + cx + ' ' + bot + ' A ' + kr + ' ' + R + ' 0 0 0 ' + cx + ' ' + top + ' Z';
+      }
+      return 'M ' + cx + ' ' + top + ' A ' + R + ' ' + R + ' 0 0 1 ' + cx + ' ' + bot +
+        ' A ' + kr + ' ' + R + ' 0 0 0 ' + cx + ' ' + top + ' Z';
+    }
+    if (f < 0.5) {
+      return 'M ' + cx + ' ' + top + ' A ' + R + ' ' + R + ' 0 0 0 ' + (cx - R) + ' ' + cy +
+        ' A ' + R + ' ' + R + ' 0 0 0 ' + cx + ' ' + bot + ' A ' + kr + ' ' + R + ' 0 0 1 ' + cx + ' ' + top + ' Z';
+    }
+    return 'M ' + cx + ' ' + top + ' A ' + R + ' ' + R + ' 0 0 0 ' + cx + ' ' + bot +
+      ' A ' + kr + ' ' + R + ' 0 0 1 ' + cx + ' ' + top + ' Z';
   }
 
-  function miniMoonSvg(x, y, size, illum, elDeg) {
-    var r = size / 2;
-    var lit = Math.max(0, Math.min(100, illum)) / 100;
-    var waxing = elDeg < 180;
-    var dx = (waxing ? 1 : -1) * (1 - lit) * 1.6 * r;
+  function waxingFromEl(elDeg, illum) {
+    if (illum <= 1 || illum >= 99) return elDeg < 180;
+    return elDeg < 180;
+  }
+
+  function moonGlyphSvg(cx, cy, r, illum, elDeg, litGradId) {
+    var waxing = waxingFromEl(elDeg, illum);
+    var hollow = illum <= 1;
+    var full = illum >= 99;
+    var lit = moonPhaseLitPath(cx, cy, r, illum, waxing);
+    var html = '<g class="rh-moon-glyph">';
+    if (hollow) {
+      html += '<circle class="rh-moon-hollow" cx="' + cx + '" cy="' + cy + '" r="' + r + '"/>';
+    } else {
+      html += '<circle class="rh-moon-shadow" cx="' + cx + '" cy="' + cy + '" r="' + r + '"/>';
+      if (full) {
+        html += '<circle class="rh-moon-lit-surf rh-moon-lit-surf--full" cx="' + cx + '" cy="' + cy + '" r="' + r + '"' +
+          (litGradId ? ' fill="url(#' + litGradId + ')"' : '') + '/>';
+      } else if (lit) {
+        html += '<path class="rh-moon-lit-surf" d="' + lit + '"' +
+          (litGradId ? ' fill="url(#' + litGradId + ')"' : '') + '/>';
+      }
+    }
+    html += '<circle class="rh-moon-rim" cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="none"/>';
+    html += '</g>';
+    return html;
+  }
+
+  function moonDefs(uid) {
     return (
-      '<g transform="translate(' + x + ',' + y + ')">' +
-        '<circle class="rh-mini-base" r="' + r + '"/>' +
-        '<circle class="rh-mini-lit" cx="' + dx.toFixed(2) + '" r="' + r + '"/>' +
-      '</g>'
+      '<defs>' +
+        '<radialGradient id="rh-mg-' + uid + '" cx="32%" cy="28%" r="68%">' +
+          '<stop offset="0%" class="rh-moon-grad-hi"/>' +
+          '<stop offset="55%" class="rh-moon-grad-mid"/>' +
+          '<stop offset="100%" class="rh-moon-grad-lo"/>' +
+        '</radialGradient>' +
+        '<filter id="rh-mglow-' + uid + '" x="-30%" y="-30%" width="160%" height="160%">' +
+          '<feGaussianBlur in="SourceGraphic" stdDeviation="1.1" result="blur"/>' +
+          '<feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>' +
+        '</filter>' +
+      '</defs>'
     );
   }
 
@@ -198,36 +250,46 @@
     var cx = 100;
     var cy = 100;
     var ringR = 78;
-    var discR = 34;
+    var discR = 32;
     var uid = String(Math.random()).slice(2, 9);
+    var gradId = 'rh-mg-' + uid;
     var markers = '';
     var t;
-    for (t = 0; t < 28; t++) {
-      var tang = (t / 28) * 360;
-      var p0 = polar(cx, cy, ringR - 2, tang);
-      var p1 = polar(cx, cy, ringR - 7, tang);
+    for (t = 0; t < 30; t++) {
+      var tang = (t / 30) * 360;
+      var p0 = polar(cx, cy, ringR - 1, tang);
+      var p1 = polar(cx, cy, ringR - 6, tang);
       markers += '<line x1="' + p0[0].toFixed(1) + '" y1="' + p0[1].toFixed(1) + '" x2="' + p1[0].toFixed(1) + '" y2="' + p1[1].toFixed(1) + '" class="rh-moon-day-tick"/>';
     }
+    var t0 = polar(cx, cy, ringR - 4, el);
+    var t1 = polar(cx, cy, ringR + 12, el);
+    var nowPos = polar(cx, cy, ringR + 18, el);
+    var nowMark =
+      '<line x1="' + t0[0].toFixed(1) + '" y1="' + t0[1].toFixed(1) + '" x2="' + t1[0].toFixed(1) + '" y2="' + t1[1].toFixed(1) + '" class="rh-moon-now-tick"/>' +
+      '<g class="rh-moon-now">' + moonGlyphSvg(nowPos[0], nowPos[1], 9, illum, el, null) + '</g>';
     var hits = '';
-  var m;
-  for (m = 0; m < MOON_MARKERS.length; m++) {
+    var m;
+    for (m = 0; m < MOON_MARKERS.length; m++) {
       var mk = MOON_MARKERS[m];
-      var pos = polar(cx, cy, ringR + 2, mk.el);
+      var waxFlag = mk.illum >= 99 ? true : mk.el < 180;
+      var pos = polar(cx, cy, ringR + 1, mk.el);
       hits +=
         '<g role="button" tabindex="0" class="rh-moon-phase-hit" data-moon-phase="' + m + '" aria-label="' + opts.escapeHtml(mk.label) + '">' +
-          miniMoonSvg(pos[0], pos[1], 14, mk.illum, mk.el) +
+          moonGlyphSvg(pos[0], pos[1], 8, mk.illum, waxFlag, null) +
         '</g>';
     }
 
     return (
       '<svg class="rh-wheel rh-wheel--moon" viewBox="0 0 200 200" role="img" aria-label="Lunar phase wheel">' +
+        moonDefs(uid) +
         '<circle class="rh-moon-orbit" cx="' + cx + '" cy="' + cy + '" r="' + ringR + '" fill="none"/>' +
-        '<g>' + markers + '</g>' +
+        '<g class="rh-moon-ticks">' + markers + '</g>' +
+        nowMark +
         hits +
         '<circle class="rh-wheel-readout" cx="' + cx + '" cy="' + cy + '" r="46"/>' +
-        moonDiscMarkup(cx, cy, discR, illum, el, uid) +
-        '<text x="' + cx + '" y="' + (cy + discR + 18) + '" text-anchor="middle" class="rh-wheel-title" id="rh-moon-label">' + opts.escapeHtml(label) + '</text>' +
-        '<text x="' + cx + '" y="' + (cy + discR + 32) + '" text-anchor="middle" class="rh-wheel-sub" id="rh-moon-pct">' + Math.round(illum) + '%</text>' +
+        '<g filter="url(#rh-mglow-' + uid + ')">' + moonGlyphSvg(cx, cy, discR, illum, el, gradId) + '</g>' +
+        '<text x="' + cx + '" y="' + (cy + discR + 17) + '" text-anchor="middle" class="rh-wheel-title" id="rh-moon-label">' + opts.escapeHtml(label) + '</text>' +
+        '<text x="' + cx + '" y="' + (cy + discR + 31) + '" text-anchor="middle" class="rh-wheel-sub" id="rh-moon-pct">' + Math.round(illum) + '% lit</text>' +
       '</svg>'
     );
   }

@@ -1745,7 +1745,7 @@ html.rh-lens-open body {
 .rh-sector:active { transform: scale(0.99); transform-origin: center; }
 .rh-sector.is-active {
   opacity: 1;
-  filter: saturate(1.12) brightness(1.05) drop-shadow(0 0 6px color-mix(in srgb, var(--ink) 28%, transparent));
+  filter: saturate(1.14) brightness(1.06) drop-shadow(0 0 8px color-mix(in srgb, var(--ink) 32%, transparent));
 }
 .rh-sector:focus-visible {
   stroke: var(--chrome);
@@ -1754,20 +1754,27 @@ html.rh-lens-open body {
 .rh-week-tick { stroke: var(--mute); stroke-width: 1.2; stroke-linecap: round; opacity: 0.7; }
 .rh-week-tick.on { stroke: var(--ink); stroke-width: 3; opacity: 1; }
 .rh-moon-orbit { stroke: var(--line); stroke-width: 1; opacity: 0.55; }
-.rh-moon-day-tick { stroke: var(--mute); stroke-width: 1; stroke-linecap: round; opacity: 0.4; }
-.rh-moon-base { fill: color-mix(in srgb, var(--mute) 55%, var(--card)); }
-.rh-moon-lit { fill: color-mix(in srgb, var(--lun-full) 88%, #fff 12%); filter: drop-shadow(0 0 4px var(--lun-full-glow)); }
-.rh-moon-rim { stroke: color-mix(in srgb, var(--ink) 22%, transparent); stroke-width: 1.2; }
+.rh-moon-day-tick { stroke: var(--mute); stroke-width: 1; stroke-linecap: round; opacity: 0.42; }
+.rh-moon-now-tick { stroke: var(--ink); stroke-width: 2.8; stroke-linecap: round; opacity: 0.95; }
+.rh-moon-now .rh-moon-rim { stroke-width: 1.4; stroke: var(--ink); }
+.rh-moon-shadow { fill: color-mix(in srgb, var(--mute) 72%, var(--card) 28%); }
+.rh-moon-hollow { fill: color-mix(in srgb, var(--card) 55%, transparent); stroke: var(--lun-full); stroke-width: 1.6; }
+.rh-moon-lit-surf { fill: var(--lun-full); }
+.rh-moon-grad-hi { stop-color: #fff8e6; }
+.rh-moon-grad-mid { stop-color: #f0c86a; }
+.rh-moon-grad-lo { stop-color: #c9922e; }
+:root[data-theme="dark"] .rh-moon-grad-hi { stop-color: #fff5d6; }
+:root[data-theme="dark"] .rh-moon-grad-mid { stop-color: #f5c451; }
+:root[data-theme="dark"] .rh-moon-grad-lo { stop-color: #a87818; }
+.rh-moon-rim { stroke: color-mix(in srgb, var(--ink) 28%, transparent); stroke-width: 1.1; }
 .rh-moon-phase-hit {
   cursor: pointer;
   outline: none;
   transition: transform 160ms var(--ease-out);
 }
-.rh-moon-phase-hit:hover { transform: scale(1.12); }
-.rh-moon-phase-hit:active { transform: scale(0.94); }
+.rh-moon-phase-hit:hover { transform: scale(1.14); }
+.rh-moon-phase-hit:active { transform: scale(0.92); }
 .rh-moon-phase-hit:focus-visible { filter: drop-shadow(0 0 0 2px var(--chrome)); }
-.rh-mini-base { fill: color-mix(in srgb, var(--mute) 50%, var(--card)); }
-.rh-mini-lit { fill: var(--lun-full); }
 :root[data-theme="dark"] .rt-tile {
   background: #232320;
   border-color: rgba(255, 255, 255, .09);
