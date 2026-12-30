@@ -3,7 +3,7 @@
  Pre-caches all core local assets on install and serves stale-while-revalidate
  so the app opens instantaneously with zero internet connection.
 */
-var CACHE_NAME = 'week-calendar-v27';
+var CACHE_NAME = 'week-calendar-v28';
 var CORE_ASSETS = [
   './',
   './index.html',

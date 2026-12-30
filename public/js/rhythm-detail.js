@@ -165,62 +165,28 @@
     );
   }
 
-  function moonPhaseLitPath(cx, cy, R, illum, waxing) {
+  function litOffsetX(r, f, waxing) {
+    var o = 2 * r * (1 - 2 * f);
+    return waxing ? o : -o;
+  }
+
+  function moonGlyphSvg(cx, cy, r, illum, waxing, uid, clipKey, gradId, textured) {
     var f = Math.max(0, Math.min(100, illum)) / 100;
-    if (f >= 0.999) {
-      return 'M ' + (cx - R) + ' ' + cy + ' a ' + R + ' ' + R + ' 0 1 0 ' + (2 * R) + ' 0 a ' + R + ' ' + R + ' 0 1 0 ' + (-2 * R) + ' 0 z';
-    }
-    if (f <= 0.001) return '';
-    if (Math.abs(f - 0.5) < 0.025) {
-      if (waxing) {
-        return 'M ' + cx + ' ' + (cy - R) + ' A ' + R + ' ' + R + ' 0 0 1 ' + (cx + R) + ' ' + cy +
-          ' A ' + R + ' ' + R + ' 0 0 1 ' + cx + ' ' + (cy + R) + ' L ' + cx + ' ' + (cy - R) + ' Z';
-      }
-      return 'M ' + cx + ' ' + (cy - R) + ' A ' + R + ' ' + R + ' 0 0 0 ' + (cx - R) + ' ' + cy +
-        ' A ' + R + ' ' + R + ' 0 0 0 ' + cx + ' ' + (cy + R) + ' L ' + cx + ' ' + (cy - R) + ' Z';
-    }
-    var k = 2 * f - 1;
-    var kr = Math.abs(k) * R;
-    var top = cy - R;
-    var bot = cy + R;
-    if (waxing) {
-      if (f < 0.5) {
-        return 'M ' + cx + ' ' + top + ' A ' + R + ' ' + R + ' 0 0 1 ' + (cx + R) + ' ' + cy +
-          ' A ' + R + ' ' + R + ' 0 0 1 ' + cx + ' ' + bot + ' A ' + kr + ' ' + R + ' 0 0 0 ' + cx + ' ' + top + ' Z';
-      }
-      return 'M ' + cx + ' ' + top + ' A ' + R + ' ' + R + ' 0 0 1 ' + cx + ' ' + bot +
-        ' A ' + kr + ' ' + R + ' 0 0 0 ' + cx + ' ' + top + ' Z';
-    }
-    if (f < 0.5) {
-      return 'M ' + cx + ' ' + top + ' A ' + R + ' ' + R + ' 0 0 0 ' + (cx - R) + ' ' + cy +
-        ' A ' + R + ' ' + R + ' 0 0 0 ' + cx + ' ' + bot + ' A ' + kr + ' ' + R + ' 0 0 1 ' + cx + ' ' + top + ' Z';
-    }
-    return 'M ' + cx + ' ' + top + ' A ' + R + ' ' + R + ' 0 0 0 ' + cx + ' ' + bot +
-      ' A ' + kr + ' ' + R + ' 0 0 1 ' + cx + ' ' + top + ' Z';
-  }
-
-  function waxingFromEl(elDeg, illum) {
-    if (illum <= 1 || illum >= 99) return elDeg < 180;
-    return elDeg < 180;
-  }
-
-  function moonGlyphSvg(cx, cy, r, illum, elDeg, litGradId) {
-    var waxing = waxingFromEl(elDeg, illum);
-    var hollow = illum <= 1;
-    var full = illum >= 99;
-    var lit = moonPhaseLitPath(cx, cy, r, illum, waxing);
+    var clipId = 'rh-mc-' + uid + '-' + clipKey;
+    var fillAttr = gradId ? ' fill="url(#' + gradId + ')"' : '';
+    var texAttr = textured ? ' filter="url(#rh-crater-' + uid + ')"' : '';
     var html = '<g class="rh-moon-glyph">';
-    if (hollow) {
+    if (f <= 0.01) {
       html += '<circle class="rh-moon-hollow" cx="' + cx + '" cy="' + cy + '" r="' + r + '"/>';
+    } else if (f >= 0.99) {
+      html += '<circle class="rh-moon-lit-surf" cx="' + cx + '" cy="' + cy + '" r="' + r + '"' + fillAttr + texAttr + '/>';
     } else {
-      html += '<circle class="rh-moon-shadow" cx="' + cx + '" cy="' + cy + '" r="' + r + '"/>';
-      if (full) {
-        html += '<circle class="rh-moon-lit-surf rh-moon-lit-surf--full" cx="' + cx + '" cy="' + cy + '" r="' + r + '"' +
-          (litGradId ? ' fill="url(#' + litGradId + ')"' : '') + '/>';
-      } else if (lit) {
-        html += '<path class="rh-moon-lit-surf" d="' + lit + '"' +
-          (litGradId ? ' fill="url(#' + litGradId + ')"' : '') + '/>';
-      }
+      var off = litOffsetX(r, f, waxing);
+      html +=
+        '<defs><clipPath id="' + clipId + '"><circle cx="' + cx + '" cy="' + cy + '" r="' + r + '"/></clipPath></defs>' +
+        '<circle class="rh-moon-shadow" cx="' + cx + '" cy="' + cy + '" r="' + r + '"/>' +
+        '<circle class="rh-moon-lit-surf" cx="' + (cx + off).toFixed(2) + '" cy="' + cy + '" r="' + r + '"' +
+          ' clip-path="url(#' + clipId + ')"' + fillAttr + texAttr + '/>';
     }
     html += '<circle class="rh-moon-rim" cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="none"/>';
     html += '</g>';
@@ -235,8 +201,13 @@
           '<stop offset="55%" class="rh-moon-grad-mid"/>' +
           '<stop offset="100%" class="rh-moon-grad-lo"/>' +
         '</radialGradient>' +
-        '<filter id="rh-mglow-' + uid + '" x="-30%" y="-30%" width="160%" height="160%">' +
-          '<feGaussianBlur in="SourceGraphic" stdDeviation="1.1" result="blur"/>' +
+        '<filter id="rh-crater-' + uid + '" x="-25%" y="-25%" width="150%" height="150%">' +
+          '<feTurbulence type="fractalNoise" baseFrequency="0.72" numOctaves="3" seed="12" result="noise"/>' +
+          '<feColorMatrix in="noise" type="matrix" values="0 0 0 0 0.45  0 0 0 0 0.38  0 0 0 0 0.32  0 0 0 0.14 0" result="tex"/>' +
+          '<feBlend in="SourceGraphic" in2="tex" mode="multiply"/>' +
+        '</filter>' +
+        '<filter id="rh-mglow-' + uid + '" x="-35%" y="-35%" width="170%" height="170%">' +
+          '<feGaussianBlur in="SourceGraphic" stdDeviation="1.9" result="blur"/>' +
           '<feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>' +
         '</filter>' +
       '</defs>'
@@ -247,35 +218,38 @@
     var illum = preview ? preview.illum : (opts.moonIllum != null ? opts.moonIllum : 0);
     var el = preview ? preview.el : (opts.moonEl != null ? opts.moonEl : lunar.elongationAt(opts.anchorMs));
     var label = preview ? preview.label : (opts.moonPrimary || 'Moon');
+    var waxing = preview ? (preview.el < 180) : (el < 180);
     var cx = 100;
-    var cy = 100;
-    var ringR = 78;
-    var discR = 32;
+    var cy = 96;
+    var ringR = 70;
+    var markerR = 11;
+    var markerOut = ringR + 20;
+    var discR = 30;
     var uid = String(Math.random()).slice(2, 9);
     var gradId = 'rh-mg-' + uid;
     var markers = '';
     var t;
     for (t = 0; t < 30; t++) {
       var tang = (t / 30) * 360;
-      var p0 = polar(cx, cy, ringR - 1, tang);
-      var p1 = polar(cx, cy, ringR - 6, tang);
+      var p0 = polar(cx, cy, ringR - 2, tang);
+      var p1 = polar(cx, cy, ringR - 8, tang);
       markers += '<line x1="' + p0[0].toFixed(1) + '" y1="' + p0[1].toFixed(1) + '" x2="' + p1[0].toFixed(1) + '" y2="' + p1[1].toFixed(1) + '" class="rh-moon-day-tick"/>';
     }
-    var t0 = polar(cx, cy, ringR - 4, el);
-    var t1 = polar(cx, cy, ringR + 12, el);
-    var nowPos = polar(cx, cy, ringR + 18, el);
+    var t0 = polar(cx, cy, ringR - 3, el);
+    var t1 = polar(cx, cy, markerOut - 2, el);
+    var nowPos = polar(cx, cy, markerOut + 4, el);
     var nowMark =
       '<line x1="' + t0[0].toFixed(1) + '" y1="' + t0[1].toFixed(1) + '" x2="' + t1[0].toFixed(1) + '" y2="' + t1[1].toFixed(1) + '" class="rh-moon-now-tick"/>' +
-      '<g class="rh-moon-now">' + moonGlyphSvg(nowPos[0], nowPos[1], 9, illum, el, null) + '</g>';
+      '<g class="rh-moon-now">' + moonGlyphSvg(nowPos[0], nowPos[1], 12, illum, waxing, uid, 'now', gradId, true) + '</g>';
     var hits = '';
     var m;
     for (m = 0; m < MOON_MARKERS.length; m++) {
       var mk = MOON_MARKERS[m];
-      var waxFlag = mk.illum >= 99 ? true : mk.el < 180;
-      var pos = polar(cx, cy, ringR + 1, mk.el);
+      var waxFlag = mk.id === 'wan' ? false : mk.id === 'wax' ? true : mk.el < 180;
+      var pos = polar(cx, cy, markerOut, mk.el);
       hits +=
         '<g role="button" tabindex="0" class="rh-moon-phase-hit" data-moon-phase="' + m + '" aria-label="' + opts.escapeHtml(mk.label) + '">' +
-          moonGlyphSvg(pos[0], pos[1], 8, mk.illum, waxFlag, null) +
+          moonGlyphSvg(pos[0], pos[1], markerR, mk.illum, waxFlag, uid, 'p' + m, gradId, true) +
         '</g>';
     }
 
@@ -284,12 +258,14 @@
         moonDefs(uid) +
         '<circle class="rh-moon-orbit" cx="' + cx + '" cy="' + cy + '" r="' + ringR + '" fill="none"/>' +
         '<g class="rh-moon-ticks">' + markers + '</g>' +
+        '<g class="rh-moon-phase-markers">' + hits + '</g>' +
+        '<circle class="rh-wheel-readout" cx="' + cx + '" cy="' + (cy + 6) + '" r="40"/>' +
+        '<g class="rh-moon-center" filter="url(#rh-mglow-' + uid + ')">' +
+          moonGlyphSvg(cx, cy - 2, discR, illum, waxing, uid, 'cen', gradId, true) +
+        '</g>' +
         nowMark +
-        hits +
-        '<circle class="rh-wheel-readout" cx="' + cx + '" cy="' + cy + '" r="46"/>' +
-        '<g filter="url(#rh-mglow-' + uid + ')">' + moonGlyphSvg(cx, cy, discR, illum, el, gradId) + '</g>' +
-        '<text x="' + cx + '" y="' + (cy + discR + 17) + '" text-anchor="middle" class="rh-wheel-title" id="rh-moon-label">' + opts.escapeHtml(label) + '</text>' +
-        '<text x="' + cx + '" y="' + (cy + discR + 31) + '" text-anchor="middle" class="rh-wheel-sub" id="rh-moon-pct">' + Math.round(illum) + '% lit</text>' +
+        '<text x="' + cx + '" y="' + (cy + 34) + '" text-anchor="middle" class="rh-wheel-title" id="rh-moon-label">' + opts.escapeHtml(label) + '</text>' +
+        '<text x="' + cx + '" y="' + (cy + 48) + '" text-anchor="middle" class="rh-wheel-sub" id="rh-moon-pct">' + Math.round(illum) + '% lit</text>' +
       '</svg>'
     );
   }
@@ -476,13 +452,13 @@
         node.addEventListener('click', function (e) {
           e.stopPropagation();
           var mk = MOON_MARKERS[+node.dataset.moonPhase];
-          if (mk) render({ illum: mk.illum, el: mk.el, label: mk.label });
+          if (mk) render({ illum: mk.illum, el: mk.el, label: mk.label, waxing: mk.id === 'wan' ? false : mk.id === 'wax' ? true : mk.el < 180 });
         });
         node.addEventListener('keydown', function (e) {
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
             var mk = MOON_MARKERS[+node.dataset.moonPhase];
-            if (mk) render({ illum: mk.illum, el: mk.el, label: mk.label });
+            if (mk) render({ illum: mk.illum, el: mk.el, label: mk.label, waxing: mk.id === 'wan' ? false : mk.id === 'wax' ? true : mk.el < 180 });
           }
         });
       });

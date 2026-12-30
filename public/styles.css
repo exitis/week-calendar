@@ -1719,7 +1719,10 @@ html.rh-lens-open body {
 }
 .rh-wheel-readout {
   fill: var(--rh-readout-bg);
-  opacity: 0.94;
+  opacity: 0.9;
+}
+.rh-wheel--moon .rh-wheel-readout {
+  opacity: 0.82;
 }
 .rh-wheel-title {
   font-size: 14px;
@@ -1755,8 +1758,11 @@ html.rh-lens-open body {
 .rh-week-tick.on { stroke: var(--ink); stroke-width: 3; opacity: 1; }
 .rh-moon-orbit { stroke: var(--line); stroke-width: 1; opacity: 0.55; }
 .rh-moon-day-tick { stroke: var(--mute); stroke-width: 1; stroke-linecap: round; opacity: 0.42; }
-.rh-moon-now-tick { stroke: var(--ink); stroke-width: 2.8; stroke-linecap: round; opacity: 0.95; }
-.rh-moon-now .rh-moon-rim { stroke-width: 1.4; stroke: var(--ink); }
+.rh-moon-now-tick { stroke: var(--ink); stroke-width: 3.2; stroke-linecap: round; opacity: 0.95; }
+.rh-moon-now .rh-moon-rim { stroke-width: 2; stroke: var(--ink); }
+.rh-moon-now { filter: drop-shadow(0 0 5px color-mix(in srgb, var(--lun-full) 55%, transparent)); }
+.rh-moon-glow-flood { flood-color: var(--lun-full); }
+.rh-moon-center .rh-moon-rim { stroke-width: 1; opacity: 0.5; }
 .rh-moon-shadow { fill: color-mix(in srgb, var(--mute) 72%, var(--card) 28%); }
 .rh-moon-hollow { fill: color-mix(in srgb, var(--card) 55%, transparent); stroke: var(--lun-full); stroke-width: 1.6; }
 .rh-moon-lit-surf { fill: var(--lun-full); }
