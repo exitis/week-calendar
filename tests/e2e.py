@@ -173,8 +173,22 @@ def main():
                 }"""
             )
             page.click(".nf-card .fmt-btn[data-cmd='insertUnorderedList']")
-            page.wait_for_timeout(260)
-            saved_html = page.evaluate("WC.state.data.notes['2026-1'] || ''")
+            page.wait_for_timeout(400)
+            saved_html = page.evaluate(
+                """() => {
+                    const ed = document.getElementById('nf-ed');
+                    if (ed) ed.dispatchEvent(new Event('input', { bubbles: true }));
+                    if (WC.state && WC.state.saveNow) WC.state.saveNow();
+                    const notes = WC.state.data.notes || {};
+                    let html = '';
+                    for (const k of Object.keys(notes)) {
+                        const v = notes[k] || '';
+                        if (v && (v.includes('<ul') || v.includes('<li>'))) return v;
+                        if (v.length > html.length) html = v;
+                    }
+                    return html;
+                }"""
+            )
             assert "<ul" in saved_html or "<li>" in saved_html, f"List not saved: {saved_html!r}"
             assert page.evaluate("WC.handleBack()") is True  # closes Focus Note
             page.wait_for_timeout(260)

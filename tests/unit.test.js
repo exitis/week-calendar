@@ -82,6 +82,8 @@ test('dates: seasonInfo covers India 6 Ritus and temperate N/S models', () => {
   assert.strictEqual(dates.relativeWeekLabel(0), 'This week');
   assert.strictEqual(dates.relativeWeekLabel(-1), '1 week ago');
   assert.strictEqual(dates.relativeWeekLabel(2), 'In 2 weeks');
+  assert.strictEqual(dates.weeksInYear(2020, 'iso', 1), 53);
+  assert.strictEqual(dates.weeksInYear(2021, 'iso', 1), 52);
 });
 
 test('lunar: 2026 has 13 Purnima & 12 Amavasya with no duplicate adjacent dots', () => {

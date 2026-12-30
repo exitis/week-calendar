@@ -384,26 +384,41 @@
     return false;
   }
 
+  function lensKindFromActive(lens) {
+    if (!lens) return null;
+    if (lens.querySelector('.rh-dial-plate--moon')) return 'moon';
+    if (lens.querySelector('.rh-dial-plate--season')) return 'season';
+    return null;
+  }
+
+  function swapLensContent(kind, opts, trigger) {
+    activeLens._rhTrigger = trigger;
+    var fEl = activeLens.querySelector('.rh-lens-float');
+    fEl.setAttribute('aria-label', lensAriaLabel(kind, opts));
+    fEl.innerHTML = lensFloatHtml(kind, opts);
+    if (kind === 'season') bindSeasonInteractions(fEl, opts);
+    else bindMoonInteractions(fEl, opts);
+    activeClose = activeLens._rhBeginClose;
+  }
+
   function openLens(kind, opts, trigger) {
     if (kind === 'moon' && !opts.lunarOn) return;
 
     if (activeLens && activeLens.classList.contains('is-closing')) {
       clearTimeout(closeTimer);
       closeTimer = null;
-      activeLens._rhTrigger = trigger;
       activeLens.classList.remove('is-closing');
-      var fEl = activeLens.querySelector('.rh-lens-float');
-      fEl.setAttribute('aria-label', lensAriaLabel(kind, opts));
-      fEl.innerHTML = lensFloatHtml(kind, opts);
-      if (kind === 'season') bindSeasonInteractions(fEl, opts);
-      else bindMoonInteractions(fEl, opts);
-      activeClose = activeLens._rhBeginClose;
+      swapLensContent(kind, opts, trigger);
       requestAnimationFrame(function () {
         requestAnimationFrame(function () { activeLens.classList.add('is-open'); });
       });
       return;
     }
-    if (activeLens && activeLens.classList.contains('is-open')) return;
+    if (activeLens && activeLens.classList.contains('is-open')) {
+      if (lensKindFromActive(activeLens) === kind) return;
+      swapLensContent(kind, opts, trigger);
+      return;
+    }
 
     var lens = document.createElement('div');
     lens.className = 'rh-lens';
