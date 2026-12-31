@@ -379,6 +379,7 @@
 
   var activeFocusNote = null;
   var activeFocusNoteClose = null;
+  var activeFocusNoteFlush = null;
   var FOCUS_TRAP_SEL = 'button:not([disabled]), textarea:not([disabled]), [contenteditable="true"], input:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
   function openFocusNote(opts) {
@@ -447,6 +448,7 @@
       clearTimeout(focusTimer);
       activeFocusNote = null;
       activeFocusNoteClose = null;
+      activeFocusNoteFlush = null;
       document.removeEventListener('keydown', onFocusKey, true);
       if (pendingSyncVal) {
         var pv = pendingSyncVal;
@@ -498,6 +500,13 @@
     }
 
     activeFocusNoteClose = closeFocus;
+    activeFocusNoteFlush = function () {
+      if (pendingSyncVal) {
+        flushSyncBack(pendingSyncVal.clean, pendingSyncVal.plain);
+      } else if (nfEd) {
+        flushSyncBack(nfEd.innerHTML);
+      }
+    };
 
     ov.addEventListener('click', function (e) {
       if (e.target === ov || e.target.closest('#nf-done')) closeFocus();
@@ -592,10 +601,10 @@
       return '<svg class="moon-ico full" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/></svg>';
     }
     if (kind === 'new') {
-      return '<svg class="moon-ico new" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/></svg>';
+      return '<svg class="moon-ico new" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/></svg>';
     }
     var flip = kind === 'waning' ? ' transform="scale(-1,1) translate(-24,0)"' : '';
-    return '<svg class="moon-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path' + flip + ' d="M20.5 13.5A8.5 8.5 0 1 1 10.5 3.5a6.8 6.8 0 0 0 10 10z"/></svg>';
+    return '<svg class="moon-ico crescent" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path' + flip + ' d="M20.5 13.5A8.5 8.5 0 1 1 10.5 3.5a6.8 6.8 0 0 0 10 10z"/></svg>';
   }
 
   function renderRhythmTiles(opts) {
@@ -818,6 +827,7 @@
     if (targetIndex !== activeTab) gestures.haptic();
     activeTab = targetIndex;
     syncTabs();
+    if (ui.track) ui.track.classList.add('is-panning');
     var from = pagerX;
     var to = -targetIndex * pagerWidth;
     var startTime = performance.now();
@@ -826,7 +836,11 @@
       var k = Math.min(1, Math.max(0, now - startTime) / dur);
       var done = k >= 1;
       setPagerX(done ? to : from + (to - from) * (1 - Math.pow(1 - k, 5)), done);
-      if (!done) pagerFrame = requestAnimationFrame(step);
+      if (!done) {
+        pagerFrame = requestAnimationFrame(step);
+      } else if (ui.track) {
+        ui.track.classList.remove('is-panning');
+      }
     })(startTime);
   }
 
@@ -973,14 +987,26 @@
       var hasNote = !!S.notes[key];
       var seasonName = dates.seasonInfo(mid, S.hemi).name;
       seasonColors.push(col.solid);
+      var end = start + 6 * dates.DAY_MS;
+      var midMoShort = dates.formatMonthShort(mid);
+      var midMoLong = dates.formatMonthLong(mid);
       meta.push({
         year: yr,
         week: w,
         top: 0,
         rowTop: 0,
         rowHeight: 48,
-        monthShort: dates.formatMonthShort(mid),
-        monthLong: dates.formatMonthLong(mid),
+        startCalYear: new Date(start).getUTCFullYear(),
+        startMonthShort: dates.formatMonthShort(start),
+        startMonthLong: dates.formatMonthLong(start),
+        midCalYear: new Date(mid).getUTCFullYear(),
+        midMonthShort: midMoShort,
+        midMonthLong: midMoLong,
+        endCalYear: new Date(end).getUTCFullYear(),
+        endMonthShort: dates.formatMonthShort(end),
+        endMonthLong: dates.formatMonthLong(end),
+        monthShort: midMoShort,
+        monthLong: midMoLong,
         season: seasonName,
         color: col.solid
       });
@@ -1145,13 +1171,12 @@
       }
     }
 
-    var spansYears = mFirst.year !== mLast.year;
-    var yrText = spansYears ? (mFirst.year + ' – ' + mLast.year) : String(mFirst.year);
-    if (yrText !== lastYrKey) {
-      lastYrKey = yrText;
+    var range = dates.computeVisibleRange(mFirst, mLast);
+    if (range.yrText !== lastYrKey) {
+      lastYrKey = range.yrText;
       if (ui.yrLabel) {
-        ui.yrLabel.textContent = yrText;
-        ui.yrLabel.classList.toggle('span-yrs', spansYears);
+        ui.yrLabel.textContent = range.yrText;
+        ui.yrLabel.classList.toggle('span-yrs', range.spansYears);
       }
     }
 
@@ -1162,14 +1187,7 @@
       renderStripForYear(domYear);
     }
 
-    var label;
-    if (spansYears) {
-      label = mFirst.monthShort + " '" + String(mFirst.year).slice(-2) + ' – ' + mLast.monthShort + " '" + String(mLast.year).slice(-2);
-    } else if (mFirst.monthLong === mLast.monthLong) {
-      label = mFirst.monthLong;
-    } else {
-      label = mFirst.monthShort + ' – ' + mLast.monthShort;
-    }
+    var label = range.monthText;
 
     var key = 'r:' + label;
     if (key === lastMetaKey) return;
@@ -1189,13 +1207,20 @@
     }
   }
 
+  var scrollRaf = 0;
   function onListScroll() {
-    updateTodayButton();
     if (peekState) closePeek();
-    if (scrubIndex < 0) {
-      updateScrollMonth();
-      if (!extendFrame) extendFrame = requestAnimationFrame(extendContinuousYears);
-    }
+    if (scrollRaf) return;
+    scrollRaf = requestAnimationFrame(function () {
+      scrollRaf = 0;
+      updateTodayButton();
+      if (scrubIndex < 0) {
+        updateScrollMonth();
+        if (!extendFrame && ui.list && (ui.list.scrollTop < 560 || ui.list.scrollTop + ui.list.clientHeight > ui.list.scrollHeight - 560)) {
+          extendFrame = requestAnimationFrame(extendContinuousYears);
+        }
+      }
+    });
   }
 
   function positionScrubHud(globalIdx, rect, barIdx, barCount) {
@@ -1353,16 +1378,18 @@
         '<div class="days">' + renderDayCards(curYear, curWeek) + '</div>' +
         rhythmHtml +
       '</div>' +
+      '<div class="wk-notes-block">' +
+        '<div class="q wk-q-first">Notes</div>' +
+        renderRichNoteHtml('hn', 'What matters most in Week ' + curWeek + '? Capture your focus, small wins, or reflections…', S.notes[currentKey] || '') +
+      '</div>' +
       '<div class="wk-rate-block">' +
-        '<div class="q wk-q-first">Rate this week</div>' +
+        '<div class="q">Rate this week</div>' +
         '<div class="seg wk-rate-seg" id="hr" role="group" aria-label="Current week rating">' +
           '<button data-r="1" class="' + (curRate === 1 ? 'on' : '') + '" aria-pressed="' + (curRate === 1) + '">Rough</button>' +
           '<button data-r="2" class="' + (curRate === 2 ? 'on' : '') + '" aria-pressed="' + (curRate === 2) + '">Okay</button>' +
           '<button data-r="3" class="' + (curRate === 3 ? 'on' : '') + '" aria-pressed="' + (curRate === 3) + '">Strong</button>' +
         '</div>' +
       '</div>' +
-      '<div class="q">Notes</div>' +
-      renderRichNoteHtml('hn', 'What matters most in Week ' + curWeek + '? Capture your focus, small wins, or reflections…', S.notes[currentKey] || '') +
       '<div class="wk-prog-card">' +
         '<div class="prog" role="progressbar" aria-label="Year progress" aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100">' +
           '<i style="width:' + pct + '%;background-image:linear-gradient(90deg,' + ribbonColors.join(',') + ');background-size:' + (1e4 / pct).toFixed(2) + '% 100%"></i>' +
@@ -1811,9 +1838,10 @@
         if (e.pointerType === 'touch' && vw > 0 && (e.clientX < 24 || e.clientX > vw - 24)) return false;
         return !e.target.closest('#st') && !(e.pointerType === 'mouse' && e.target.closest('textarea, [contenteditable="true"], .note-card'));
       },
-      dir: function (dx, dy) { return Math.abs(dy) > Math.abs(dx) ? '' : 'x'; },
+      dir: function (dx, dy) { return Math.abs(dy) * 1.18 > Math.abs(dx) ? '' : 'x'; },
       go: function () {
         cancelAnimationFrame(pagerFrame);
+        if (ui.track) ui.track.classList.add('is-panning');
         pagerBaseX = pagerX;
       },
       mv: function (d) { setPagerX(gestures.rubberband(pagerBaseX + d.dx, pagerWidth), false); },
@@ -1833,10 +1861,17 @@
       }
     });
 
-    window.addEventListener('pagehide', function () { store.saveNow(); });
+    window.addEventListener('pagehide', function () {
+      if (activeFocusNoteFlush) activeFocusNoteFlush();
+      store.saveNow();
+    });
     document.addEventListener('visibilitychange', function () {
-      if (document.hidden) store.saveNow();
-      else dayCheck();
+      if (document.hidden) {
+        if (activeFocusNoteFlush) activeFocusNoteFlush();
+        store.saveNow();
+      } else {
+        dayCheck();
+      }
     });
 
     /* Safe multi-tab sync even when a bottom sheet is currently open */
