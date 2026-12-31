@@ -1,10 +1,10 @@
 /*
- Rhythm Detail Lens + App Opening Splash Controller
- - Zero-flash center-to-corner radial blur opening splash using icon.svg
- - Frameless floating circular Season & Real-Moon wheels (no popup box, no close X button)
+ Rhythm Detail Lens + Crafted App Opening Splash Controller
+ - Tactile geometric brand-mark opening choreography (icon.svg week-bars + today-dot)
+ - Borderless atmospheric Season & Real-Moon wheels (no popup box, no solid coaster disc, no X button)
+ - Dynamic radial arc lift on Season wheel + living Moon sphere & cardinal node pop
  - 100% synced with WC.dates.RITUS, WC.dates.isIndiaModel/isSouthern, WC.colors.weekColor,
    and WC.lunar.elongationAt / WC.lunar.liveInfo
- - Tap OR press-and-hold & drag smoothly around either wheel (60fps pointer scrubbing)
  - Preserves E2E selectors (.rh-lens.is-open, .rh-dial-plate--season, .rh-dial-plate--moon)
 */
 (function (global) {
@@ -49,8 +49,8 @@
       setTimeout(function () {
         root.classList.remove('wc-splashing', 'wc-splash-revealing');
         if (splash.parentNode) splash.parentNode.removeChild(splash);
-      }, 600);
-    }, 380);
+      }, 480);
+    }, 520);
   }
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', runOpeningSplash, { once: true });
@@ -141,7 +141,7 @@
     var g = svgEl('g', {
       fill: 'none',
       stroke: color || 'currentColor',
-      'stroke-width': '1.8',
+      'stroke-width': '1.75',
       'stroke-linecap': 'round',
       'stroke-linejoin': 'round'
     });
@@ -162,7 +162,7 @@
     if (iconKey === 'grishma' || iconKey === 'summer') {
       g.appendChild(svgEl('circle', {
         cx: '12', cy: '12', r: '4.4',
-        fill: color, 'fill-opacity': '0.18', stroke: color, 'stroke-width': '1.8'
+        fill: color, 'fill-opacity': '0.18', stroke: color, 'stroke-width': '1.75'
       }));
       for (var r = 0; r < 8; r++) {
         var a = polar(12, 12, 7.2, r * 45);
@@ -255,11 +255,11 @@
       var dSep22 = dateToDoy0(year, 8, 22);
       var dDec21 = dateToDoy0(year, 11, 21);
       specs = [
-        { key: names[0].toLowerCase(),        iconKey: names[0].toLowerCase(), name: names[0], startDoy: 0,      endDoy: dMar20 - 1 },
-        { key: names[1].toLowerCase(),        iconKey: names[1].toLowerCase(), name: names[1], startDoy: dMar20, endDoy: dJun21 - 1 },
-        { key: names[2].toLowerCase(),        iconKey: names[2].toLowerCase(), name: names[2], startDoy: dJun21, endDoy: dSep22 - 1 },
-        { key: names[3].toLowerCase(),        iconKey: names[3].toLowerCase(), name: names[3], startDoy: dSep22, endDoy: dDec21 - 1 },
-        { key: names[0].toLowerCase() + '2',  iconKey: names[0].toLowerCase(), name: names[0], startDoy: dDec21, endDoy: totalDays - 1, mergeInto: 0 }
+        { key: names[0].toLowerCase(),       iconKey: names[0].toLowerCase(), name: names[0], startDoy: 0,      endDoy: dMar20 - 1 },
+        { key: names[1].toLowerCase(),       iconKey: names[1].toLowerCase(), name: names[1], startDoy: dMar20, endDoy: dJun21 - 1 },
+        { key: names[2].toLowerCase(),       iconKey: names[2].toLowerCase(), name: names[2], startDoy: dJun21, endDoy: dSep22 - 1 },
+        { key: names[3].toLowerCase(),       iconKey: names[3].toLowerCase(), name: names[3], startDoy: dSep22, endDoy: dDec21 - 1 },
+        { key: names[0].toLowerCase() + '2', iconKey: names[0].toLowerCase(), name: names[0], startDoy: dDec21, endDoy: totalDays - 1, mergeInto: 0 }
       ];
     }
 
@@ -270,6 +270,8 @@
       var col = (colObj && colObj.solid) || '#1f6e7a';
       var startDeg = (s.startDoy / totalDays) * 360;
       var endDeg = ((s.endDoy + 1) / totalDays) * 360;
+      var midDeg = (startDeg + endDeg) / 2;
+      var rad = (midDeg - 90) * Math.PI / 180;
       return {
         idx: idx,
         key: s.key,
@@ -280,7 +282,9 @@
         endDoy: s.endDoy,
         startDeg: startDeg,
         endDeg: endDeg,
-        midDeg: (startDeg + endDeg) / 2,
+        midDeg: midDeg,
+        ux: Math.cos(rad),
+        uy: Math.sin(rad),
         rangeLabel: doy0ToShortDate(year, s.startDoy) + ' – ' + doy0ToShortDate(year, s.endDoy),
         mergeInto: s.mergeInto
       };
@@ -369,15 +373,15 @@
     var cy = rect.top + rect.height / 2;
     var dx = clientX - cx;
     var dy = clientY - cy;
-    var dist = Math.hypot(dx, dy) / (rect.width / 268);
+    var dist = Math.hypot(dx, dy) / (rect.width / 280);
     var deg = (Math.atan2(dy, dx) * 180 / Math.PI + 90 + 360) % 360;
     return { deg: deg, dist: dist };
   }
 
   /* ═════════════════════════════════════════════════════════════════════════
-     SEASON WHEEL (Frameless Floating Circular Instrument)
+     SEASON WHEEL — Borderless Floating Dial with Dynamic Radial Arc Lift
      ═════════════════════════════════════════════════════════════════════════ */
-  function buildSeasonCard(opts) {
+  function buildSeasonCard(opts, lensEl) {
     var rawAnchor = opts.anchorMs || Date.now();
     var nowUtc = dates && dates.todayUtcMs ? dates.todayUtcMs() : Date.now();
     var anchorUtc = (Math.abs(nowUtc - rawAnchor) < 6 * DAY_MS) ? nowUtc : rawAnchor;
@@ -395,19 +399,34 @@
 
     var plate = htmlEl('div', 'rh-dial-plate rh-dial-plate--season');
 
-    var topPills = htmlEl('div', 'rh-top-pills');
-    var yearPill = htmlEl('span', 'rh-status-pill', String(year));
+    // Non-obstructing floating top readout (above the wheel & thumb)
+    var hero = htmlEl('div', 'rh-hero-readout');
+    var heroRow = htmlEl('div', 'rh-hero-row');
+    var heroDot = htmlEl('span', 'rh-hero-dot');
+    var heroTitle = htmlEl('span', 'rh-hero-title');
+    heroRow.appendChild(heroDot);
+    heroRow.appendChild(heroTitle);
+
+    var heroSubRow = htmlEl('div', 'rh-hero-sub-row');
+    var heroSub = htmlEl('span', 'rh-hero-sub');
     var resetBtn = htmlEl('button', 'rh-reset-pill', 'Today');
     resetBtn.type = 'button';
     resetBtn.hidden = true;
-    topPills.appendChild(yearPill);
-    topPills.appendChild(resetBtn);
-    plate.appendChild(topPills);
+    heroSubRow.appendChild(heroSub);
+    heroSubRow.appendChild(resetBtn);
 
-    var CX = 134, CY = 134, R_ARC = 100, R_TICK_IN = 82, R_TICK_OUT = 86, R_COMPASS = 123, R_WELL = 68;
+    hero.appendChild(heroRow);
+    hero.appendChild(heroSubRow);
+    plate.appendChild(hero);
+
+    // Pure Floating Dial — NO solid background disc
+    var CX = 140, CY = 140, R_ARC = 98, R_TICK_IN = 79, R_TICK_OUT = 83, R_COMPASS = 128;
+    var LIFT_IDLE = 6.5;
+    var LIFT_SCRUB = 11.5;
+
     var svgWrap = htmlEl('div', 'rh-svg-wrap');
     var svg = svgEl('svg', {
-      viewBox: '0 0 268 268',
+      viewBox: '0 0 280 280',
       'class': 'rh-wheel rh-wheel--interactive',
       role: 'slider',
       'aria-label': 'Season wheel — drag or tap to explore seasons',
@@ -448,7 +467,7 @@
     }
 
     var arcEls = [];
-    var GAP = 12.0;
+    var GAP = 13.0;
     for (var i = 0; i < segments.length; i++) {
       var seg = segments[i];
       var span = seg.endDeg - seg.startDeg;
@@ -458,27 +477,34 @@
         d: aPath,
         fill: 'none',
         stroke: seg.color,
-        'stroke-width': '16',
+        'stroke-width': '11',
         'stroke-linecap': 'round',
         'class': 'rh-sector',
         'data-seg': String(seg.logicalIdx)
       });
+      pathEl.style.setProperty('--seg-c', seg.color);
+      pathEl.style.setProperty('--lift-x', (seg.ux * LIFT_IDLE).toFixed(2) + 'px');
+      pathEl.style.setProperty('--lift-y', (seg.uy * LIFT_IDLE).toFixed(2) + 'px');
+      pathEl.style.setProperty('--lift-scrub-x', (seg.ux * LIFT_SCRUB).toFixed(2) + 'px');
+      pathEl.style.setProperty('--lift-scrub-y', (seg.uy * LIFT_SCRUB).toFixed(2) + 'px');
       svg.appendChild(pathEl);
       arcEls.push({ el: pathEl, seg: seg });
     }
 
-    svg.appendChild(svgEl('circle', { cx: CX, cy: CY, r: R_WELL, 'class': 'rh-wheel-readout' }));
-
+    // Pure visual center: floating geometric icon + quiet countdown (zero inner circle disc)
+    var centerGroup = svgEl('g', { 'class': 'rh-season-center' });
     var iconHost = svgEl('g', {
-      transform: 'translate(118, 92) scale(1.33)',
+      transform: 'translate(116, 108) scale(2)',
       'class': 'rh-season-icon-host'
     });
-    svg.appendChild(iconHost);
-
-    var titleEl = svgEl('text', { x: CX, y: 146, 'text-anchor': 'middle', 'class': 'rh-wheel-title' });
-    var rangeEl = svgEl('text', { x: CX, y: 164, 'text-anchor': 'middle', 'class': 'rh-wheel-sub' });
-    svg.appendChild(titleEl);
-    svg.appendChild(rangeEl);
+    var centerCue = svgEl('text', {
+      x: CX, y: 174,
+      'text-anchor': 'middle',
+      'class': 'rh-center-cue'
+    });
+    centerGroup.appendChild(iconHost);
+    centerGroup.appendChild(centerCue);
+    svg.appendChild(centerGroup);
 
     var todayPt = polar(CX, CY, R_ARC, liveDeg);
     var todayAnchor = svgEl('circle', {
@@ -488,7 +514,7 @@
     svg.appendChild(todayAnchor);
 
     var knobGroup = svgEl('g', { 'class': 'rh-scrub-knob' });
-    var knobHalo = svgEl('circle', { cx: CX, cy: CY - R_ARC, r: '12', 'class': 'rh-knob-halo' });
+    var knobHalo = svgEl('circle', { cx: CX, cy: CY - R_ARC, r: '13', 'class': 'rh-knob-halo' });
     var knobRing = svgEl('circle', { cx: CX, cy: CY - R_ARC, r: '7.5', 'class': 'rh-knob-ring' });
     var knobCore = svgEl('circle', { cx: CX, cy: CY - R_ARC, r: '3.4', 'class': 'rh-knob-core' });
     knobGroup.appendChild(knobHalo);
@@ -499,6 +525,7 @@
     svgWrap.appendChild(svg);
     plate.appendChild(svgWrap);
 
+    // Clean borderless bottom season selector dots
     var foot = htmlEl('div', 'rh-float-foot');
     var dotsWrap = htmlEl('div', 'rh-season-dots');
     var dotBtns = [];
@@ -516,16 +543,18 @@
         dotBtns.push({ btn: dot, seg: lSeg });
       })(logical[d]);
     }
-    var capPill = htmlEl('div', 'rh-float-caption');
-    var cueEl = htmlEl('span', 'rh-foot-cue');
-    capPill.appendChild(cueEl);
     foot.appendChild(dotsWrap);
-    foot.appendChild(capPill);
     plate.appendChild(foot);
 
     var currentLogicalIdx = -1;
+    var lastDeg = liveDeg;
+    var lastPreview = false;
+    var dragging = false;
+    var activePointerId = null;
 
     function updateSeasonView(deg, previewMode) {
+      lastDeg = deg;
+      lastPreview = previewMode;
       var normDeg = ((deg % 360) + 360) % 360;
       var doy0 = clamp(Math.floor((normDeg / 360) * totalDays), 0, totalDays - 1);
       var seg = findSegmentForDoy0(segments, doy0);
@@ -536,26 +565,36 @@
       }
       currentLogicalIdx = seg.logicalIdx;
 
-      var pt = polar(CX, CY, R_ARC, normDeg);
-      knobHalo.setAttribute('cx', pt.x.toFixed(2));
-      knobHalo.setAttribute('cy', pt.y.toFixed(2));
-      knobRing.setAttribute('cx', pt.x.toFixed(2));
-      knobRing.setAttribute('cy', pt.y.toFixed(2));
-      knobCore.setAttribute('cx', pt.x.toFixed(2));
-      knobCore.setAttribute('cy', pt.y.toFixed(2));
+      // Sync atmospheric ambient tint with active season
+      if (lensEl) lensEl.style.setProperty('--rh-accent', lSeg.color);
+      plate.style.setProperty('--rh-accent', lSeg.color);
+
+      // Keep scrub knob locked cleanly onto the lifted active arc
+      var liftMag = dragging ? LIFT_SCRUB : LIFT_IDLE;
+      var basePt = polar(CX, CY, R_ARC, normDeg);
+      var ptX = basePt.x + seg.ux * liftMag;
+      var ptY = basePt.y + seg.uy * liftMag;
+      knobHalo.setAttribute('cx', ptX.toFixed(2));
+      knobHalo.setAttribute('cy', ptY.toFixed(2));
+      knobRing.setAttribute('cx', ptX.toFixed(2));
+      knobRing.setAttribute('cy', ptY.toFixed(2));
+      knobCore.setAttribute('cx', ptX.toFixed(2));
+      knobCore.setAttribute('cy', ptY.toFixed(2));
       knobCore.setAttribute('fill', lSeg.color);
       knobHalo.setAttribute('fill', lSeg.color);
 
       for (var k = 0; k < arcEls.length; k++) {
         var active = arcEls[k].seg.logicalIdx === seg.logicalIdx;
         arcEls[k].el.classList.toggle('is-active', active);
-        arcEls[k].el.setAttribute('stroke-width', active ? '18.5' : '13.5');
       }
 
       while (iconHost.firstChild) iconHost.removeChild(iconHost.firstChild);
       iconHost.appendChild(buildSeasonIcon(lSeg.iconKey, lSeg.color));
-      titleEl.textContent = lSeg.name;
-      rangeEl.textContent = previewMode ? doy0ToShortDate(year, doy0) : lSeg.rangeLabel;
+
+      heroTitle.textContent = lSeg.name;
+      heroSub.textContent = previewMode
+        ? (doy0ToShortDate(year, doy0) + ' · ' + lSeg.rangeLabel)
+        : (lSeg.rangeLabel + ' · ' + year);
 
       for (var b = 0; b < dotBtns.length; b++) {
         dotBtns[b].btn.classList.toggle('is-active', dotBtns[b].seg.logicalIdx === seg.logicalIdx);
@@ -566,13 +605,13 @@
       svg.setAttribute('aria-valuenow', String(doy0 + 1));
 
       if (previewMode) {
-        cueEl.textContent = lSeg.rangeLabel;
+        centerCue.textContent = doy0ToShortDate(year, doy0);
       } else if (dates && dates.seasonInfo) {
         var info = dates.seasonInfo(anchorUtc, hemi);
-        cueEl.textContent = info.daysUntil + 'd → ' + info.nextEvent;
+        centerCue.textContent = info.daysUntil + 'd → ' + info.nextEvent;
       } else {
         var nextIdx = (logical.indexOf(lSeg) + 1) % logical.length;
-        cueEl.textContent = (seg.endDoy - liveDoy0 + 1) + 'd → ' + logical[nextIdx].name;
+        centerCue.textContent = (seg.endDoy - liveDoy0 + 1) + 'd → ' + logical[nextIdx].name;
       }
     }
 
@@ -581,12 +620,9 @@
       updateSeasonView(liveDeg, false);
     });
 
-    var dragging = false;
-    var activePointerId = null;
-
     svg.addEventListener('pointerdown', function (e) {
       var hit = clientToAngleDeg(svg, e.clientX, e.clientY);
-      if (hit.dist < 54 || hit.dist > 136) return;
+      if (hit.dist < 52 || hit.dist > 142) return;
       dragging = true;
       activePointerId = e.pointerId;
       plate.classList.add('is-scrubbing');
@@ -602,6 +638,7 @@
       dragging = false;
       activePointerId = null;
       plate.classList.remove('is-scrubbing');
+      updateSeasonView(lastDeg, lastPreview);
     }
     svg.addEventListener('pointerup', endDrag);
     svg.addEventListener('pointercancel', endDrag);
@@ -626,9 +663,9 @@
   }
 
   /* ═════════════════════════════════════════════════════════════════════════
-     REAL-MOON WHEEL (Frameless Floating Circular Instrument)
+     REAL-MOON WHEEL — Borderless Floating Lunar Sphere & Living Orbit
      ═════════════════════════════════════════════════════════════════════════ */
-  function buildMoonCard(opts) {
+  function buildMoonCard(opts, lensEl) {
     var rawAnchor = opts.anchorMs || Date.now();
     var nowMs = Date.now();
     var isCurrent = Math.abs(nowMs - rawAnchor) < 6 * DAY_MS;
@@ -645,24 +682,35 @@
     var livePhase = (((elDeg / 360) % 1) + 1) % 1;
 
     var plate = htmlEl('div', 'rh-dial-plate rh-dial-plate--moon');
+    if (lensEl) lensEl.style.setProperty('--rh-accent', '#94a3b8');
 
-    var topPills = htmlEl('div', 'rh-top-pills');
-    var illumPill = htmlEl('span', 'rh-status-pill', '');
+    // Non-obstructing floating top readout
+    var hero = htmlEl('div', 'rh-hero-readout');
+    var heroRow = htmlEl('div', 'rh-hero-row');
+    var heroTitle = htmlEl('span', 'rh-hero-title');
+    heroRow.appendChild(heroTitle);
+
+    var heroSubRow = htmlEl('div', 'rh-hero-sub-row');
+    var heroSub = htmlEl('span', 'rh-hero-sub');
     var resetBtn = htmlEl('button', 'rh-reset-pill', 'Today');
     resetBtn.type = 'button';
     resetBtn.hidden = true;
-    topPills.appendChild(illumPill);
-    topPills.appendChild(resetBtn);
-    plate.appendChild(topPills);
+    heroSubRow.appendChild(heroSub);
+    heroSubRow.appendChild(resetBtn);
 
-    var CX = 134, CY = 134, R_ORBIT = 96, R_CARD = 118, R_WELL = 68, R_MOON = 60;
+    hero.appendChild(heroRow);
+    hero.appendChild(heroSubRow);
+    plate.appendChild(hero);
+
+    // Pure Floating Real Moon (R=64) + Hairline Orbit (NO solid circle background)
+    var CX = 140, CY = 140, R_ORBIT = 102, R_CARD = 124, R_WELL = 67, R_MOON = 64;
     var clipId = uid('rh-moon-clip');
     var blurId = uid('rh-moon-term-blur');
     var limbId = uid('rh-moon-limb-grad');
 
     var svgWrap = htmlEl('div', 'rh-svg-wrap');
     var svg = svgEl('svg', {
-      viewBox: '0 0 268 268',
+      viewBox: '0 0 280 280',
       'class': 'rh-wheel rh-wheel--interactive',
       role: 'slider',
       'aria-label': 'Moon phase wheel — drag or tap to explore the lunar cycle',
@@ -694,7 +742,7 @@
       var tp = polar(CX, CY, R_ORBIT, (t / 30) * 360);
       svg.appendChild(svgEl('circle', {
         cx: tp.x.toFixed(2), cy: tp.y.toFixed(2),
-        r: (t % 5 === 0) ? '1.8' : '1.15',
+        r: (t % 5 === 0) ? '1.8' : '1.1',
         'class': 'rh-tithi-dot'
       }));
     }
@@ -702,7 +750,8 @@
     var progArc = svgEl('path', { d: '', 'class': 'rh-moon-prog' });
     svg.appendChild(progArc);
 
-    svg.appendChild(svgEl('circle', { cx: CX, cy: CY, r: R_WELL, 'class': 'rh-moon-well' }));
+    var sphereGroup = svgEl('g', { 'class': 'rh-moon-sphere-group' });
+    sphereGroup.appendChild(svgEl('circle', { cx: CX, cy: CY, r: R_WELL, 'class': 'rh-moon-well' }));
 
     var moonGroup = svgEl('g', { 'clip-path': 'url(#' + clipId + ')' });
     var moonImg = svgEl('image', {
@@ -725,9 +774,9 @@
       'class': 'rh-moon-shadow'
     });
     moonGroup.appendChild(shadowPath);
-    svg.appendChild(moonGroup);
-
-    svg.appendChild(svgEl('circle', { cx: CX, cy: CY, r: R_MOON, 'class': 'rh-moon-limb-rim' }));
+    sphereGroup.appendChild(moonGroup);
+    sphereGroup.appendChild(svgEl('circle', { cx: CX, cy: CY, r: R_MOON, 'class': 'rh-moon-limb-rim' }));
+    svg.appendChild(sphereGroup);
 
     var cardinals = [
       { kind: 'new',   deg: 0,   phase: 0.0,  label: 'Amavasya' },
@@ -776,17 +825,10 @@
     svgWrap.appendChild(svg);
     plate.appendChild(svgWrap);
 
+    // Single quiet line below moon (zero heavy pill boxes)
     var foot = htmlEl('div', 'rh-float-foot');
-    var capPill = htmlEl('div', 'rh-float-caption');
-    var phaseTitle = htmlEl('span', 'rh-foot-main');
-    var dayChip = htmlEl('span', 'rh-day-chip');
-    var sep = htmlEl('span', 'rh-foot-sep');
-    var cueEl = htmlEl('span', 'rh-foot-cue');
-    capPill.appendChild(phaseTitle);
-    capPill.appendChild(dayChip);
-    capPill.appendChild(sep);
-    capPill.appendChild(cueEl);
-    foot.appendChild(capPill);
+    var quietFoot = htmlEl('span', 'rh-quiet-foot');
+    foot.appendChild(quietFoot);
     plate.appendChild(foot);
 
     var lastQuadrant = -1;
@@ -826,9 +868,8 @@
         ? { label: liveInfo.label, tithi: liveInfo.tithi }
         : phaseToTithiLabel(p);
 
-      illumPill.textContent = illumPct + '% lit';
-      phaseTitle.textContent = tInfo.label;
-      dayChip.textContent = 'T' + tInfo.tithi;
+      heroTitle.textContent = tInfo.label;
+      heroSub.textContent = illumPct + '% lit';
       resetBtn.hidden = !previewMode;
       todayAnchor.style.opacity = previewMode ? '0.85' : '0';
       svg.setAttribute('aria-valuenow', String(Math.round(p * 100)));
@@ -837,19 +878,21 @@
         var deltaPhase = p - livePhase;
         if (deltaPhase > 0.5) deltaPhase -= 1;
         if (deltaPhase < -0.5) deltaPhase += 1;
-        cueEl.textContent = msToShortDate(anchorMs + deltaPhase * SYNODIC * DAY_MS);
+        quietFoot.textContent = 'Tithi ' + tInfo.tithi + ' · ' + msToShortDate(anchorMs + deltaPhase * SYNODIC * DAY_MS);
       } else {
         var distFull = ((0.5 - p + 1) % 1) * SYNODIC;
         var distNew = ((1.0 - p) % 1) * SYNODIC;
+        var nextStr;
         if (Math.abs(p - 0.5) < 0.035) {
-          cueEl.textContent = Math.round(distNew) + 'd → Amavasya';
+          nextStr = Math.round(distNew) + 'd → Amavasya';
         } else if (p < 0.035 || p > 0.965) {
-          cueEl.textContent = Math.round(distFull) + 'd → Purnima';
+          nextStr = Math.round(distFull) + 'd → Purnima';
         } else if (distFull < distNew) {
-          cueEl.textContent = Math.max(1, Math.round(distFull)) + 'd → Purnima';
+          nextStr = Math.max(1, Math.round(distFull)) + 'd → Purnima';
         } else {
-          cueEl.textContent = Math.max(1, Math.round(distNew)) + 'd → Amavasya';
+          nextStr = Math.max(1, Math.round(distNew)) + 'd → Amavasya';
         }
+        quietFoot.textContent = 'Tithi ' + tInfo.tithi + ' · ' + nextStr;
       }
     }
 
@@ -863,7 +906,7 @@
 
     svg.addEventListener('pointerdown', function (e) {
       var hit = clientToAngleDeg(svg, e.clientX, e.clientY);
-      if (hit.dist < 56 || hit.dist > 136) return;
+      if (hit.dist < 56 || hit.dist > 142) return;
       dragging = true;
       activePointerId = e.pointerId;
       plate.classList.add('is-scrubbing');
@@ -941,20 +984,19 @@
     var bg = htmlEl('div', 'rh-lens-bg');
     var dismiss = htmlEl('button', 'rh-lens-dismiss');
     dismiss.type = 'button';
-    dismiss.setAttribute('aria-label', 'Close overlay');
-    dismiss.addEventListener('click', function () { closeActive(); });
+    dismiss.setAttribute('aria-label', 'Dismiss');
+    dismiss.addEventListener('click', closeActive);
 
     var floatWrap = htmlEl('div', 'rh-lens-float');
-    var card = (kind === 'season') ? buildSeasonCard(opts) : buildMoonCard(opts);
+    var card = (kind === 'season') ? buildSeasonCard(opts, lens) : buildMoonCard(opts, lens);
     floatWrap.appendChild(card);
 
     lens.appendChild(bg);
     lens.appendChild(dismiss);
     lens.appendChild(floatWrap);
     document.body.appendChild(lens);
-    document.documentElement.classList.add('rh-lens-open');
-
     activeLens = lens;
+    document.documentElement.classList.add('rh-lens-open');
     document.addEventListener('keydown', onKeyDown, true);
 
     requestAnimationFrame(function () {
@@ -962,42 +1004,56 @@
         if (activeLens === lens) lens.classList.add('is-open');
       });
     });
+
+    /* Keep focus clean on touch/mouse open so no focus ring wraps the floating dial */
   }
 
-  function enhanceTiles(root) {
-    var tiles = root.querySelectorAll('.rt-tile[data-rt]');
+  function enhanceTiles(container) {
+    if (!container) return;
+    var tiles = container.querySelectorAll('.rt-tile[data-rt]');
     for (var i = 0; i < tiles.length; i++) {
-      var head = tiles[i].querySelector('.rt-head');
-      if (!head || head.querySelector('.rt-tap-cue')) continue;
-      var oldBadge = head.querySelector('.rt-badge');
-      if (oldBadge) oldBadge.style.display = 'none';
-      var cue = htmlEl('span', 'rt-tap-cue');
-      cue.setAttribute('aria-hidden', 'true');
-      cue.innerHTML = '<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 11L11 5M6.5 5H11v4.5"/></svg>';
-      head.appendChild(cue);
+      var tile = tiles[i];
+      var head = tile.querySelector('.rt-head');
+      if (head && !head.querySelector('.rt-tap-cue')) {
+        var oldBadge = head.querySelector('.rt-badge');
+        if (oldBadge) oldBadge.remove();
+        var cue = document.createElement('span');
+        cue.className = 'rt-tap-cue';
+        cue.setAttribute('aria-hidden', 'true');
+        cue.innerHTML =
+          '<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">' +
+          '<path d="M5.5 10.5L10.5 5.5M6.5 5.5H10.5V9.5"/>' +
+          '</svg>';
+        head.appendChild(cue);
+      }
     }
   }
 
-  function bindTiles(root, opts) {
-    if (!root) return;
-    root._rdOpts = opts;
-    enhanceTiles(root);
-    if (root.dataset.rdBound === '1') return;
-    root.dataset.rdBound = '1';
-    root.addEventListener('click', function (e) {
-      var tile = e.target.closest('.rt-tile[data-rt]');
-      if (!tile || !root.contains(tile)) return;
-      var kind = tile.dataset.rt;
-      if (kind !== 'season' && kind !== 'moon') return;
-      var o = root._rdOpts;
-      if (!o) return;
-      e.preventDefault();
-      openLens(kind, o, tile);
-    });
+  function bindTiles(container, opts) {
+    if (!container) return;
+    enhanceTiles(container);
+    var tiles = container.querySelectorAll('.rt-tile[data-rt]');
+    for (var i = 0; i < tiles.length; i++) {
+      (function (tile) {
+        if (tile._rhBound) return;
+        tile._rhBound = true;
+        tile.addEventListener('click', function (ev) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          var kind = tile.getAttribute('data-rt');
+          if (kind === 'season' || kind === 'moon') {
+            tickHaptic();
+            openLens(kind, opts || {}, tile);
+          }
+        });
+      })(tiles[i]);
+    }
   }
 
   WC.rhythmDetail = {
     bindTiles: bindTiles,
-    closeActive: closeActive
+    openLens: openLens,
+    closeActive: closeActive,
+    isOpen: function () { return !!activeLens; }
   };
-})(typeof window !== 'undefined' ? window : globalThis);
+})(window);
