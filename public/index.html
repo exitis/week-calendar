@@ -13,13 +13,18 @@
 <link rel="manifest" href="./manifest.webmanifest">
 <title>Week Calendar</title>
 <script>
-/* Resolve theme and mobile status-bar colour before first paint so there is zero flash */
+/* Resolve theme, status-bar colour, and splash state before first paint (zero flash) */
 (function () {
   try {
     var saved = JSON.parse(localStorage.getItem('wk2') || 'null');
     var pref = saved && saved.theme;
     var isDark = pref === 'dark' || (pref !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
     document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
+    if (sessionStorage.getItem('wc_splashed') === '1' || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      document.documentElement.classList.add('wc-no-splash');
+    } else {
+      document.documentElement.classList.add('wc-splashing');
+    }
     var meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
       var bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
@@ -32,6 +37,10 @@
 <link rel="stylesheet" href="./rhythm-detail.css">
 </head>
 <body>
+<div id="wc-splash" class="wc-splash" aria-hidden="true">
+  <div class="wc-splash-glow"></div>
+  <img class="wc-splash-logo" src="./icon.svg" alt="" width="76" height="76" decoding="sync">
+</div>
 <div id="app"></div>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <noscript>Week Calendar needs JavaScript.</noscript>

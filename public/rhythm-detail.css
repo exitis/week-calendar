@@ -1,4 +1,208 @@
-/* Rhythm Detail Lens — Warm Stone & 4-Step Warm Obsidian Interactive Dials */
+/* ═══════════════════════════════════════════════════════════════════════════
+   1. APP OPENING SPLASH — Center-to-Corners Radial Blur Blend
+   ═══════════════════════════════════════════════════════════════════════════ */
+html.wc-no-splash .wc-splash {
+  display: none !important;
+}
+.wc-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg, #f4f2ec);
+  pointer-events: auto;
+  overflow: hidden;
+  transition: opacity 480ms cubic-bezier(0.22, 1, 0.36, 1),
+              backdrop-filter 480ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+:root[data-theme="dark"] .wc-splash {
+  background: var(--bg, #0c0c0b);
+}
+.wc-splash-glow {
+  position: absolute;
+  width: 220px;
+  height: 220px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(31, 110, 122, 0.16) 0%, rgba(31, 110, 122, 0) 70%);
+  transform: scale(0.72);
+  opacity: 0;
+  animation: wcSplashGlow 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+:root[data-theme="dark"] .wc-splash-glow {
+  background: radial-gradient(circle, rgba(79, 209, 197, 0.18) 0%, rgba(79, 209, 197, 0) 70%);
+}
+.wc-splash-logo {
+  position: relative;
+  z-index: 1;
+  width: 76px;
+  height: 76px;
+  border-radius: 22px;
+  box-shadow: 0 12px 34px rgba(28, 27, 24, 0.14);
+  opacity: 0;
+  transform: scale(0.86);
+  filter: blur(8px);
+  animation: wcSplashLogoIn 360ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity, filter;
+}
+:root[data-theme="dark"] .wc-splash-logo {
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.56);
+}
+@keyframes wcSplashLogoIn {
+  to {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0);
+  }
+}
+@keyframes wcSplashGlow {
+  to {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+}
+
+/* Center-to-corner radial blur reveal into the live calendar */
+html.wc-splashing #app {
+  transform: scale(0.975);
+  filter: blur(6px);
+  opacity: 0.72;
+  clip-path: circle(14% at 50% 50%);
+  will-change: transform, filter, opacity, clip-path;
+}
+html.wc-splash-revealing #app {
+  transform: scale(1);
+  filter: blur(0);
+  opacity: 1;
+  clip-path: circle(150% at 50% 50%);
+  transition:
+    clip-path 560ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 560ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 500ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 420ms ease;
+}
+.wc-splash.is-leaving {
+  pointer-events: none;
+  opacity: 0;
+}
+.wc-splash.is-leaving .wc-splash-logo {
+  animation: none;
+  opacity: 0;
+  transform: scale(1.22);
+  filter: blur(14px);
+  transition: transform 440ms cubic-bezier(0.22, 1, 0.36, 1),
+              opacity 340ms ease,
+              filter 400ms ease;
+}
+.wc-splash.is-leaving .wc-splash-glow {
+  animation: none;
+  opacity: 0;
+  transform: scale(3.4);
+  transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1), opacity 420ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wc-splash { display: none !important; }
+  html.wc-splashing #app,
+  html.wc-splash-revealing #app {
+    transform: none;
+    filter: none;
+    opacity: 1;
+    clip-path: none;
+    transition: none;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   2. CURRENT WEEK SEASON & MOON TILES — Tactile, Simplified, Clearly Clickable
+   ═══════════════════════════════════════════════════════════════════════════ */
+.wk-rhythm-grid {
+  gap: 10px;
+}
+.rt-tile[data-rt] {
+  position: relative;
+  cursor: pointer;
+  background: var(--card);
+  border: 1px solid var(--border-card);
+  border-radius: var(--rad-md, 16px);
+  padding: 13px 14px 12px;
+  box-shadow: var(--sh-sm, 0 2px 8px rgba(28, 27, 24, 0.05));
+  text-align: left;
+  transition:
+    transform 160ms var(--ez),
+    border-color 160ms var(--ez),
+    box-shadow 160ms var(--ez),
+    background-color 160ms var(--ez);
+}
+:root[data-theme="dark"] .rt-tile[data-rt] {
+  background: var(--card);
+  border-color: var(--border-card);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.28);
+}
+@media (hover: hover) {
+  .rt-tile[data-rt]:hover {
+    border-color: var(--chrome);
+    box-shadow: var(--sh-md, 0 6px 18px rgba(28, 27, 24, 0.09));
+  }
+}
+.rt-tile[data-rt]:active {
+  transform: scale(0.965);
+}
+.rt-tile[data-rt] .rt-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.rt-tile[data-rt] .rt-lbl {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--mute);
+}
+.rt-tile[data-rt] .rt-val {
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--ink);
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+}
+.rt-tile[data-rt] .rt-sub {
+  margin-top: 3px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--mute);
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+.rt-tap-cue {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--card-soft);
+  color: var(--mute);
+  flex: none;
+  transition: transform 160ms var(--ez), color 160ms var(--ez), background-color 160ms var(--ez);
+}
+@media (hover: hover) {
+  .rt-tile[data-rt]:hover .rt-tap-cue {
+    color: var(--ink);
+    transform: translate(1px, -1px);
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   3. FRAMELESS FLOATING CIRCULAR WHEELS (No Popup Box, No Cross Button)
+   ═══════════════════════════════════════════════════════════════════════════ */
 html.rh-lens-open,
 html.rh-lens-open body {
   overflow: hidden;
@@ -10,7 +214,7 @@ html.rh-lens-open body {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: max(18px, env(safe-area-inset-top, 0)) max(16px, env(safe-area-inset-right, 0)) max(18px, env(safe-area-inset-bottom, 0)) max(16px, env(safe-area-inset-left, 0));
+  padding: max(20px, env(safe-area-inset-top, 0)) max(16px, env(safe-area-inset-right, 0)) max(20px, env(safe-area-inset-bottom, 0)) max(16px, env(safe-area-inset-left, 0));
   isolation: isolate;
 }
 .rh-lens-bg {
@@ -19,19 +223,22 @@ html.rh-lens-open body {
   z-index: 0;
   pointer-events: none;
   opacity: 0;
-  background: rgba(24, 22, 18, 0.36);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  transition: opacity 240ms var(--ez);
+  background: rgba(244, 242, 236, 0.78);
+  backdrop-filter: blur(22px) saturate(1.1);
+  -webkit-backdrop-filter: blur(22px) saturate(1.1);
+  transition: opacity 280ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 :root[data-theme="dark"] .rh-lens-bg {
-  background: rgba(0, 0, 0, 0.64);
+  background: rgba(10, 10, 9, 0.82);
 }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .rh-lens-bg {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
-    background: rgba(24, 22, 18, 0.56);
+    background: rgba(244, 242, 236, 0.94);
+  }
+  :root[data-theme="dark"] .rh-lens-bg {
+    background: rgba(12, 12, 11, 0.94);
   }
 }
 @media (prefers-reduced-transparency: reduce) {
@@ -44,7 +251,7 @@ html.rh-lens-open body {
 .rh-lens.is-open .rh-lens-bg { opacity: 1; }
 .rh-lens.is-closing .rh-lens-bg {
   opacity: 0;
-  transition-duration: 180ms;
+  transition-duration: 200ms;
 }
 .rh-lens-dismiss {
   position: absolute;
@@ -55,16 +262,18 @@ html.rh-lens-open body {
   padding: 0;
   background: transparent;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 .rh-lens-float {
   position: relative;
   z-index: 2;
-  width: min(344px, calc(100% - 8px));
+  width: min(336px, calc(100% - 12px));
   outline: none;
   opacity: 0;
-  transform: scale(0.96) translateY(10px);
-  transition: opacity 240ms var(--ez), transform 240ms var(--ez);
-  pointer-events: auto;
+  transform: scale(0.90) translateY(12px);
+  transition: opacity 280ms cubic-bezier(0.22, 1, 0.36, 1),
+              transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
 }
 .rh-lens.is-open .rh-lens-float {
   opacity: 1;
@@ -72,54 +281,52 @@ html.rh-lens-open body {
 }
 .rh-lens.is-closing .rh-lens-float {
   opacity: 0;
-  transform: scale(0.97) translateY(6px);
-  transition-duration: 180ms;
+  transform: scale(0.93) translateY(8px);
+  transition-duration: 190ms;
 }
+
+/* Frameless container: NO square card box, NO borders, NO cross button */
 .rh-dial-plate {
   position: relative;
   width: 100%;
-  border-radius: var(--rad-xl, 26px);
-  background: var(--card);
-  border: 1px solid var(--border-card);
-  box-shadow: var(--sh-lg, 0 18px 48px rgba(28, 27, 24, 0.16));
-  padding: 14px 16px 16px;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+  padding: 0 !important;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  align-items: center;
+  gap: 14px;
   user-select: none;
   -webkit-user-select: none;
+  pointer-events: none;
 }
 .rh-dial-plate::before,
 .rh-dial-plate::after {
   content: none !important;
   display: none !important;
 }
-:root[data-theme="dark"] .rh-dial-plate {
-  background: var(--card);
-  border-color: var(--border-card);
-  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.64);
-}
-.rh-head {
+
+/* Floating minimal top pill row */
+.rh-top-pills {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-.rh-head-meta {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
+  justify-content: center;
+  gap: 8px;
+  min-height: 28px;
+  pointer-events: auto;
 }
 .rh-status-pill {
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 700;
   color: var(--ink);
-  background: var(--card-soft);
-  border: 1px solid var(--line);
+  background: var(--card);
+  border: 1px solid var(--border-card);
+  box-shadow: var(--sh-sm, 0 2px 10px rgba(28, 27, 24, 0.08));
   border-radius: 999px;
-  padding: 4px 10px;
-  line-height: 1.25;
+  padding: 5px 12px;
+  line-height: 1.2;
   font-variant-numeric: tabular-nums;
 }
 .rh-reset-pill {
@@ -128,25 +335,43 @@ html.rh-lens-open body {
   background: var(--chrome);
   color: var(--chrome-on);
   font-family: var(--sans);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 700;
-  padding: 4px 11px;
-  line-height: 1.25;
+  padding: 5px 13px;
+  line-height: 1.2;
   cursor: pointer;
-  transition: transform var(--t1) var(--ez), opacity var(--t1) var(--ez);
+  box-shadow: var(--sh-sm, 0 2px 10px rgba(28, 27, 24, 0.12));
+  transition: transform 150ms var(--ez), opacity 150ms var(--ez);
 }
-.rh-reset-pill:active { transform: scale(0.95); }
+.rh-reset-pill:active { transform: scale(0.94); }
 .rh-reset-pill:focus-visible { outline: 2px solid var(--chrome); outline-offset: 2px; }
+
+/* Sculptural Circular Wheel Floating in Space */
 .rh-svg-wrap {
-  width: 100%;
+  position: relative;
+  width: min(304px, 86vw);
+  height: min(304px, 86vw);
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 2px 0;
+  border-radius: 50%;
+  background: var(--card);
+  border: 1px solid var(--border-card);
+  box-shadow:
+    0 22px 60px rgba(28, 27, 24, 0.14),
+    0 4px 16px rgba(28, 27, 24, 0.06);
+  pointer-events: auto;
+}
+:root[data-theme="dark"] .rh-svg-wrap {
+  background: var(--card);
+  border-color: rgba(255, 255, 255, 0.09);
+  box-shadow:
+    0 26px 70px rgba(0, 0, 0, 0.68),
+    0 0 0 1px rgba(255, 255, 255, 0.04);
 }
 .rh-wheel {
-  width: min(278px, 100%);
-  height: auto;
+  width: 96%;
+  height: 96%;
   display: block;
   overflow: visible;
 }
@@ -160,20 +385,22 @@ html.rh-lens-open body {
 .rh-wheel--interactive:focus-visible {
   outline: 2px solid var(--chrome);
   outline-offset: 4px;
-  border-radius: 999px;
+  border-radius: 50%;
 }
+
+/* Season Wheel SVG primitives */
 .rh-track-base {
   fill: none;
   stroke: var(--card-soft);
-  stroke-width: 16;
+  stroke-width: 15;
 }
 .rh-compass {
   font-family: var(--sans);
-  font-size: 8.5px;
+  font-size: 8px;
   font-weight: 800;
-  letter-spacing: .09em;
+  letter-spacing: 0.09em;
   fill: var(--mute);
-  opacity: 0.78;
+  opacity: 0.72;
   pointer-events: none;
 }
 .rh-wheel-readout {
@@ -183,11 +410,11 @@ html.rh-lens-open body {
 }
 .rh-season-icon-host { pointer-events: none; }
 .rh-wheel-title {
-  font-size: 17px;
+  font-size: 17.5px;
   font-weight: 800;
   fill: var(--ink);
   font-family: var(--sans);
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
   pointer-events: none;
 }
 .rh-wheel-sub {
@@ -200,56 +427,62 @@ html.rh-lens-open body {
 }
 .rh-sector {
   cursor: pointer;
-  opacity: 0.34;
-  transition: opacity var(--t1) var(--ez), stroke-width var(--t1) var(--ez);
+  opacity: 0.38;
+  stroke-width: 13.5px !important;
+  transition: opacity 150ms var(--ez), stroke-width 150ms var(--ez);
 }
 @media (hover: hover) {
-  .rh-sector:hover { opacity: 0.72; }
+  .rh-sector:hover { opacity: 0.76; }
 }
-.rh-sector.is-active { opacity: 1; }
+.rh-sector.is-active {
+  opacity: 1;
+  stroke-width: 18.5px !important;
+}
 .rh-week-tick {
   stroke: var(--mute);
-  opacity: 0.3;
+  opacity: 0.28;
   stroke-width: 1;
   stroke-linecap: round;
   pointer-events: none;
 }
 .rh-week-tick.maj {
-  opacity: 0.62;
-  stroke-width: 1.4;
+  opacity: 0.58;
+  stroke-width: 1.35;
 }
 .rh-today-anchor {
   fill: var(--ink);
   stroke: var(--card);
-  stroke-width: 1.5;
+  stroke-width: 1.6;
   pointer-events: none;
-  transition: opacity var(--t1) var(--ez);
+  transition: opacity 150ms var(--ez);
 }
 .rh-scrub-knob { pointer-events: none; }
 .rh-knob-halo {
   opacity: 0.22;
-  transition: r var(--t1) var(--ez), opacity var(--t1) var(--ez);
+  transition: opacity 150ms var(--ez);
 }
 .rh-knob-halo--moon {
   fill: var(--ink);
   opacity: 0.14;
 }
-.rh-dial-plate.is-scrubbing .rh-knob-halo { opacity: 0.36; }
+.rh-dial-plate.is-scrubbing .rh-knob-halo { opacity: 0.38; }
 .rh-knob-ring {
   fill: var(--card);
   stroke: var(--ink);
   stroke-width: 2;
-  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.22));
+  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.24));
 }
 .rh-knob-core--moon { fill: var(--ink); }
+
+/* Moon Wheel SVG primitives */
 .rh-moon-orbit {
   stroke: var(--line);
-  stroke-width: 1.4;
+  stroke-width: 1.35;
   fill: none;
 }
 .rh-tithi-dot {
   fill: var(--mute);
-  opacity: 0.42;
+  opacity: 0.4;
   pointer-events: none;
 }
 .rh-moon-prog {
@@ -261,18 +494,18 @@ html.rh-lens-open body {
   pointer-events: none;
 }
 .rh-moon-well {
-  fill: #101218;
+  fill: #0d0f14;
   stroke: var(--border-card);
   stroke-width: 1.5;
-  filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.18));
+  filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.22));
 }
 :root[data-theme="dark"] .rh-moon-well {
-  fill: #08090c;
-  stroke: rgba(255, 255, 255, 0.14);
-  filter: drop-shadow(0 6px 16px rgba(0, 0, 0, 0.55));
+  fill: #06070a;
+  stroke: rgba(255, 255, 255, 0.12);
+  filter: drop-shadow(0 8px 22px rgba(0, 0, 0, 0.65));
 }
 .rh-moon-limb-rim {
-  stroke: rgba(255, 255, 255, 0.2);
+  stroke: rgba(255, 255, 255, 0.22);
   stroke-width: 0.85;
   fill: none;
   pointer-events: none;
@@ -281,7 +514,7 @@ html.rh-lens-open body {
   cursor: pointer;
   outline: none;
   opacity: 0.82;
-  transition: opacity var(--t1) var(--ez);
+  transition: opacity 150ms var(--ez);
 }
 @media (hover: hover) {
   .rh-moon-phase-hit:hover { opacity: 1; }
@@ -303,21 +536,65 @@ html.rh-lens-open body {
   stroke: var(--ink);
   stroke-width: 1.6;
 }
-.rh-foot-mini {
+
+/* Frameless Floating Readout Below the Circle */
+.rh-float-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  pointer-events: auto;
+}
+.rh-float-caption {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: var(--card);
+  border: 1px solid var(--border-card);
+  box-shadow: var(--sh-sm, 0 4px 14px rgba(28, 27, 24, 0.08));
+}
+.rh-foot-main {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.rh-day-chip {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--mute);
   background: var(--card-soft);
   border: 1px solid var(--line);
-  border-radius: var(--rad-md, 14px);
-  padding: 10px 14px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  min-height: 44px;
+  border-radius: 999px;
+  padding: 1px 7px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.rh-foot-sep {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--mute);
+  opacity: 0.55;
+}
+.rh-foot-cue {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--mute);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 .rh-season-dots {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--card);
+  border: 1px solid var(--border-card);
+  box-shadow: var(--sh-sm, 0 4px 14px rgba(28, 27, 24, 0.07));
 }
 .rh-s-dot {
   width: 10px;
@@ -328,54 +605,15 @@ html.rh-lens-open body {
   background: var(--dot-c, var(--chrome));
   opacity: 0.36;
   cursor: pointer;
-  transition: width var(--t1) var(--ez), opacity var(--t1) var(--ez), transform var(--t1) var(--ez);
+  transition: width 160ms var(--ez), opacity 160ms var(--ez), transform 150ms var(--ez);
 }
 .rh-s-dot.is-active {
-  width: 24px;
+  width: 26px;
   opacity: 1;
 }
 .rh-s-dot:active { transform: scale(0.92); }
 .rh-s-dot:focus-visible { outline: 2px solid var(--chrome); outline-offset: 2px; }
-.rh-moon-foot-left {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-}
-.rh-foot-main {
-  font-size: 14px;
-  font-weight: 800;
-  color: var(--ink);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.rh-day-chip {
-  font-size: 10.5px;
-  font-weight: 700;
-  color: var(--mute);
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  padding: 1px 7px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.rh-foot-cue {
-  font-size: 11.5px;
-  font-weight: 700;
-  color: var(--mute);
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-.rt-tile[data-rt] {
-  cursor: pointer;
-  transition: transform var(--t1) var(--ez), border-color var(--t1) var(--ez), background-color var(--t1) var(--ez);
-}
-@media (hover: hover) {
-  .rt-tile[data-rt]:hover { border-color: var(--chrome); }
-}
-.rt-tile[data-rt]:active { transform: scale(0.975); }
+
 @media (prefers-reduced-motion: reduce) {
   .rh-lens-bg,
   .rh-lens-float,
@@ -383,7 +621,8 @@ html.rh-lens-open body {
   .rh-moon-phase-hit,
   .rh-s-dot,
   .rh-today-anchor,
-  .rh-knob-halo {
+  .rh-knob-halo,
+  .rt-tile[data-rt] {
     transition: none;
     transform: none;
   }
