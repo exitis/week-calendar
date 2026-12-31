@@ -54,6 +54,13 @@
   var rowMeta = [];
   var rowEls = [];
   var lastMetaKey = '';
+  var lastYrKey = '';
+  var loadedStartYear = null;
+  var loadedEndYear = null;
+  var stripYear = null;
+  var yearStartIdx = {};
+  var highlightedBarIndex = -1;
+  var extendFrame = 0;
 
   var ui = {};
 
@@ -746,7 +753,7 @@
       var seasonName = dates.seasonInfo(start + 3 * dates.DAY_MS, S.hemi).name;
       row.setAttribute('aria-label', formatWeekAria(w, start, seasonName, rating, !!S.notes[key]));
     }
-    var bar = y === viewYear && ui.strip && ui.strip.children[w - 1];
+    var bar = y === stripYear && ui.strip && ui.strip.children[w - 1];
     if (bar) {
       bar.classList.remove('r1', 'r2', 'r3');
       if (rating && !bar.classList.contains('c')) bar.classList.add('r' + rating);
@@ -918,6 +925,14 @@
     return rowEls[idx] || null;
   }
 
+  function rebuildYearOffsets() {
+    yearStartIdx = {};
+    for (var i = 0; i < rowMeta.length; i++) {
+      var y = rowMeta[i].year;
+      if (yearStartIdx[y] === undefined) yearStartIdx[y] = i;
+    }
+  }
+
   function cacheRowGeometry() {
     rowEls = ui.list ? Array.prototype.slice.call(ui.list.querySelectorAll('.row')) : [];
     ui.curRow = ui.list.querySelector('.cur');
@@ -929,6 +944,148 @@
         rowMeta[i].rowTop = el.offsetTop;
         rowMeta[i].rowHeight = el.offsetHeight;
       }
+    }
+  }
+
+  function buildYearChunk(yr, curYear, curWeek, includeDivider) {
+    var totalWeeks = dates.weeksInYear(yr, S.mode, S.start);
+    var isCurrentYear = yr === curYear;
+    var baseStart = dates.weekOneStart(yr, S.mode, S.start);
+    var html = includeDivider
+      ? '<div class="yr-div" data-yr="' + yr + '" aria-hidden="true">' +
+          '<span class="yr-div-line"></span>' +
+          '<span class="yr-div-pill">' + yr + '</span>' +
+          '<span class="yr-div-line"></span>' +
+        '</div>'
+      : '';
+    var meta = [];
+    var seasonColors = [];
+
+    for (var w = 1; w <= totalWeeks; w++) {
+      var start = baseStart + (w - 1) * dates.WEEK_MS;
+      var mid = start + 3 * dates.DAY_MS;
+      var key = yr + '-' + w;
+      var stateClass = isCurrentYear
+        ? (w < curWeek ? 'past' : (w === curWeek ? 'cur' : ''))
+        : (yr < curYear ? 'past' : '');
+      var col = weekColorFor(mid);
+      var rating = S.rate[key];
+      var hasNote = !!S.notes[key];
+      var seasonName = dates.seasonInfo(mid, S.hemi).name;
+      seasonColors.push(col.solid);
+      meta.push({
+        year: yr,
+        week: w,
+        top: 0,
+        rowTop: 0,
+        rowHeight: 48,
+        monthShort: dates.formatMonthShort(mid),
+        monthLong: dates.formatMonthLong(mid),
+        season: seasonName,
+        color: col.solid
+      });
+
+      var cellsHtml = '';
+      for (var q = 0; q < 7; q++) {
+        var ms = start + q * dates.DAY_MS;
+        var dom = dates.dayOfMonth(ms);
+        var isFirst = dom === 1;
+        cellsHtml +=
+          '<span class="c' + (ms < todayMs ? ' p' : (ms === todayMs ? ' t' : '')) + (isFirst ? ' m' : '') + '">' +
+          lunarDotHtml(ms) +
+          (isFirst ? '<small>' + dates.formatMonthShort(ms) + '</small>' : '') +
+          dom +
+          '</span>';
+      }
+
+      var label = formatWeekAria(w, start, seasonName, rating, hasNote);
+
+      html +=
+        '<button class="row ' + stateClass + (rating ? ' r' + rating : '') + '" ' +
+        'style="--s:' + col.solid + ';--st:' + col.text + '" ' +
+        'aria-label="' + escapeHtml(label) + '" data-k="' + key + '" data-y="' + yr + '" data-w="' + w + '">' +
+        '<span class="wn' + (hasNote ? ' n' : '') + '">' + w + '</span>' +
+        '<span class="wk-strip">' + cellsHtml + '</span>' +
+        '</button>';
+    }
+
+    return { html: html, meta: meta, seasonColors: isCurrentYear ? seasonColors : null };
+  }
+
+  function renderStripForYear(yr) {
+    if (!ui.strip || yr === stripYear) return;
+    stripYear = yr;
+    var curTuple = currentWeekTuple();
+    var curYear = curTuple[0];
+    var curWeek = curTuple[1];
+    var totalWeeks = dates.weeksInYear(yr, S.mode, S.start);
+    var isCurrentYear = yr === curYear;
+    var baseStart = dates.weekOneStart(yr, S.mode, S.start);
+    var barsHtml = '';
+    for (var w = 1; w <= totalWeeks; w++) {
+      var start = baseStart + (w - 1) * dates.WEEK_MS;
+      var mid = start + 3 * dates.DAY_MS;
+      var key = yr + '-' + w;
+      var stateClass = isCurrentYear
+        ? (w < curWeek ? 'past' : (w === curWeek ? 'cur' : ''))
+        : (yr < curYear ? 'past' : '');
+      var col = weekColorFor(mid);
+      var rating = S.rate[key];
+      var barState = stateClass === 'past' ? 'p' : (stateClass === 'cur' ? 'c' : '');
+      barsHtml +=
+        '<i data-n="' + w + '" style="--s:' + col.solid + '" class="' + barState + (rating && barState !== 'c' ? ' r' + rating : '') + '"></i>';
+    }
+    ui.strip.innerHTML = barsHtml;
+    highlightedBarIndex = -1;
+  }
+
+  function extendContinuousYears() {
+    extendFrame = 0;
+    if (!ui.list || scrubIndex >= 0 || loadedStartYear === null || loadedEndYear === null) return;
+    var curTuple = currentWeekTuple();
+    var curYear = curTuple[0];
+    var curWeek = curTuple[1];
+    var changed = false;
+
+    /* Append next year seamlessly when approaching bottom */
+    if (ui.list.scrollTop + ui.list.clientHeight > ui.list.scrollHeight - 520 && loadedEndYear < dates.MAX_YEAR) {
+      var nextY = loadedEndYear + 1;
+      var chunkNext = buildYearChunk(nextY, curYear, curWeek, true);
+      ui.list.insertAdjacentHTML('beforeend', chunkNext.html);
+      for (var i = 0; i < chunkNext.meta.length; i++) rowMeta.push(chunkNext.meta[i]);
+      loadedEndYear = nextY;
+      changed = true;
+    }
+
+    /* Prepend previous year seamlessly with exact scrollTop compensation (zero jump) */
+    if (ui.list.scrollTop < 520 && loadedStartYear > dates.MIN_YEAR) {
+      var prevY = loadedStartYear - 1;
+      var oldStartY = loadedStartYear;
+      var chunkPrev = buildYearChunk(prevY, curYear, curWeek, false);
+      var boundaryDiv =
+        '<div class="yr-div" data-yr="' + oldStartY + '" aria-hidden="true">' +
+          '<span class="yr-div-line"></span>' +
+          '<span class="yr-div-pill">' + oldStartY + '</span>' +
+          '<span class="yr-div-line"></span>' +
+        '</div>';
+      var prevH = ui.list.scrollHeight;
+      var prevScroll = ui.list.scrollTop;
+      if (ui.hlTag) {
+        ui.hlTag.insertAdjacentHTML('afterend', chunkPrev.html + boundaryDiv);
+      } else {
+        ui.list.insertAdjacentHTML('afterbegin', chunkPrev.html + boundaryDiv);
+      }
+      var deltaH = ui.list.scrollHeight - prevH;
+      ui.list.scrollTop = prevScroll + deltaH;
+      rowMeta = chunkPrev.meta.concat(rowMeta);
+      loadedStartYear = prevY;
+      changed = true;
+    }
+
+    if (changed) {
+      rebuildYearOffsets();
+      cacheRowGeometry();
+      updateScrollMonth();
     }
   }
 
@@ -975,9 +1132,45 @@
     var mLast = rowMeta[lastIdx];
     if (!mFirst || !mLast) return;
 
-    var label = mFirst.monthLong === mLast.monthLong
-      ? mFirst.monthLong
-      : mFirst.monthShort + ' – ' + mLast.monthShort;
+    /* Determine dominant visible year for strip & button sync */
+    var yrCounts = {};
+    var domYear = mFirst.year;
+    var bestCount = 0;
+    for (var i = firstIdx; i <= lastIdx; i++) {
+      var ry = rowMeta[i].year;
+      yrCounts[ry] = (yrCounts[ry] || 0) + 1;
+      if (yrCounts[ry] > bestCount) {
+        bestCount = yrCounts[ry];
+        domYear = ry;
+      }
+    }
+
+    var spansYears = mFirst.year !== mLast.year;
+    var yrText = spansYears ? (mFirst.year + ' – ' + mLast.year) : String(mFirst.year);
+    if (yrText !== lastYrKey) {
+      lastYrKey = yrText;
+      if (ui.yrLabel) {
+        ui.yrLabel.textContent = yrText;
+        ui.yrLabel.classList.toggle('span-yrs', spansYears);
+      }
+    }
+
+    if (domYear !== viewYear) {
+      viewYear = domYear;
+      if (ui.pyBtn) ui.pyBtn.disabled = viewYear <= dates.MIN_YEAR;
+      if (ui.nyBtn) ui.nyBtn.disabled = viewYear >= dates.MAX_YEAR;
+      renderStripForYear(domYear);
+    }
+
+    var label;
+    if (spansYears) {
+      label = mFirst.monthShort + " '" + String(mFirst.year).slice(-2) + ' – ' + mLast.monthShort + " '" + String(mLast.year).slice(-2);
+    } else if (mFirst.monthLong === mLast.monthLong) {
+      label = mFirst.monthLong;
+    } else {
+      label = mFirst.monthShort + ' – ' + mLast.monthShort;
+    }
+
     var key = 'r:' + label;
     if (key === lastMetaKey) return;
     lastMetaKey = key;
@@ -999,11 +1192,14 @@
   function onListScroll() {
     updateTodayButton();
     if (peekState) closePeek();
-    if (scrubIndex < 0) updateScrollMonth();
+    if (scrubIndex < 0) {
+      updateScrollMonth();
+      if (!extendFrame) extendFrame = requestAnimationFrame(extendContinuousYears);
+    }
   }
 
-  function positionScrubHud(idx, rect) {
-    var m = rowMeta[idx];
+  function positionScrubHud(globalIdx, rect, barIdx, barCount) {
+    var m = rowMeta[globalIdx];
     if (!m || !ui.scrubTip) return;
 
     /* 1. Single smooth floating tooltip above scrubber (zero edge jump, rounded rect) */
@@ -1012,9 +1208,9 @@
     ui.stMeta.textContent = m.monthShort + ' · ' + m.season;
     ui.scrubTip.classList.add('on');
 
-    var count = rowMeta.length || 1;
+    var count = barCount || 1;
     var tipW = ui.scrubTip.offsetWidth || 120;
-    var rawCenter = ((idx + 0.5) / count) * rect.width;
+    var rawCenter = ((barIdx + 0.5) / count) * rect.width;
     var clampedX = Math.max(0, Math.min(rect.width - tipW, rawCenter - tipW / 2));
     ui.scrubTip.style.transform = 'translate3d(' + clampedX.toFixed(1) + 'px, 0, 0)';
 
@@ -1035,12 +1231,15 @@
     viewYear = dates.clampYear(viewYear);
 
     var prevScroll = ui.list.scrollTop;
-    var totalWeeks = dates.weeksInYear(viewYear, S.mode, S.start);
-    var isCurrentYear = viewYear === curYear;
     var baseStart = dates.weekOneStart(viewYear, S.mode, S.start);
     var todayDow = new Date(todayMs).getUTCDay();
 
+    loadedStartYear = dates.clampYear(viewYear - 1);
+    loadedEndYear = dates.clampYear(viewYear + 1);
+
+    lastYrKey = '';
     ui.yrLabel.textContent = String(viewYear);
+    ui.yrLabel.classList.remove('span-yrs');
     ui.pyBtn.disabled = viewYear <= dates.MIN_YEAR;
     ui.nyBtn.disabled = viewYear >= dates.MAX_YEAR;
     if (ui.calLeg) ui.calLeg.hidden = !S.lunar;
@@ -1048,84 +1247,48 @@
     var headerDays = '';
     for (var z = 0; z < 7; z++) {
       var dayMs = baseStart + z * dates.DAY_MS;
-      var isTodayCol = isCurrentYear && new Date(dayMs).getUTCDay() === todayDow;
+      var isTodayCol = new Date(dayMs).getUTCDay() === todayDow;
       headerDays += '<span' + (isTodayCol ? ' class="t"' : '') + '>' + dates.weekdayShort(dayMs) + '</span>';
     }
     ui.weekHeader.innerHTML = '<span class="wh-wk">WK</span><div class="wh-days">' + headerDays + '</div>';
 
     var rowsHtml = '<div class="hl-tag" id="hlTag" aria-hidden="true"></div>';
-    var barsHtml = '';
-    var seasonColors = [];
     rowMeta = [];
+    var currentYearColors = null;
 
-    for (var w = 1; w <= totalWeeks; w++) {
-      var start = baseStart + (w - 1) * dates.WEEK_MS;
-      var mid = start + 3 * dates.DAY_MS;
-      var key = viewYear + '-' + w;
-      var stateClass = isCurrentYear
-        ? (w < curWeek ? 'past' : (w === curWeek ? 'cur' : ''))
-        : (viewYear < curYear ? 'past' : '');
-      var col = weekColorFor(mid);
-      var rating = S.rate[key];
-      var hasNote = !!S.notes[key];
-      var seasonName = dates.seasonInfo(mid, S.hemi).name;
-      seasonColors.push(col.solid);
-      rowMeta.push({
-        week: w,
-        top: 0,
-        rowTop: 0,
-        rowHeight: 48,
-        monthShort: dates.formatMonthShort(mid),
-        monthLong: dates.formatMonthLong(mid),
-        season: seasonName,
-        color: col.solid
-      });
-
-      var cellsHtml = '';
-      for (var q = 0; q < 7; q++) {
-        var ms = start + q * dates.DAY_MS;
-        var dom = dates.dayOfMonth(ms);
-        var isFirst = dom === 1;
-        cellsHtml +=
-          '<span class="c' + (ms < todayMs ? ' p' : (ms === todayMs ? ' t' : '')) + (isFirst ? ' m' : '') + '">' +
-          lunarDotHtml(ms) +
-          (isFirst ? '<small>' + dates.formatMonthShort(ms) + '</small>' : '') +
-          dom +
-          '</span>';
-      }
-
-      var label = formatWeekAria(w, start, seasonName, rating, hasNote);
-
-      rowsHtml +=
-        '<button class="row ' + stateClass + (rating ? ' r' + rating : '') + '" ' +
-        'style="--s:' + col.solid + ';--st:' + col.text + '" ' +
-        'aria-label="' + escapeHtml(label) + '" data-k="' + key + '" data-y="' + viewYear + '" data-w="' + w + '">' +
-        '<span class="wn' + (hasNote ? ' n' : '') + '">' + w + '</span>' +
-        '<span class="wk-strip">' + cellsHtml + '</span>' +
-        '</button>';
-
-      var barState = stateClass === 'past' ? 'p' : (stateClass === 'cur' ? 'c' : '');
-      barsHtml +=
-        '<i data-n="' + w + '" style="--s:' + col.solid + '" class="' + barState + (rating && barState !== 'c' ? ' r' + rating : '') + '"></i>';
+    for (var yr = loadedStartYear; yr <= loadedEndYear; yr++) {
+      var chunk = buildYearChunk(yr, curYear, curWeek, yr > loadedStartYear);
+      rowsHtml += chunk.html;
+      for (var m = 0; m < chunk.meta.length; m++) rowMeta.push(chunk.meta[m]);
+      if (chunk.seasonColors) currentYearColors = chunk.seasonColors;
     }
 
     highlightedIndex = -1;
+    highlightedBarIndex = -1;
     lastMetaKey = '';
+    stripYear = null;
     ui.list.innerHTML = rowsHtml;
     ui.hlTag = document.getElementById('hlTag');
-    ui.strip.innerHTML = barsHtml;
+    rebuildYearOffsets();
+    renderStripForYear(viewYear);
     cacheRowGeometry();
 
-    if (centerCurrent && curRowCenter !== null) {
-      gestures.glide(ui.list, curRowCenter, 0);
+    if (centerCurrent) {
+      if (viewYear === curYear && curRowCenter !== null) {
+        gestures.glide(ui.list, curRowCenter, 0);
+      } else {
+        var targetIdx = yearStartIdx[viewYear] || 0;
+        var targetEl = getRowEl(targetIdx);
+        ui.list.scrollTop = targetEl ? Math.max(0, targetEl.offsetTop - 8) : 0;
+      }
     } else {
-      ui.list.scrollTop = centerCurrent ? 0 : prevScroll;
+      ui.list.scrollTop = prevScroll;
     }
     todayBtnAt = null;
     updateTodayButton();
     updateScrollMonth();
 
-    return { seasonColors: isCurrentYear ? seasonColors : null };
+    return { seasonColors: currentYearColors };
   }
 
   function renderCurrentWeek(precomputedColors) {
@@ -1242,30 +1405,46 @@
     renderCurrentWeek(gridInfo.seasonColors);
   }
 
+  function jumpToYear(targetYear, dir) {
+    targetYear = dates.clampYear(targetYear);
+    if (loadedStartYear !== null && targetYear >= loadedStartYear && targetYear <= loadedEndYear) {
+      var idx = yearStartIdx[targetYear];
+      var row = idx !== undefined ? getRowEl(idx) : null;
+      if (row && ui.list) {
+        gestures.glide(ui.list, Math.max(0, row.offsetTop - 8), DUR_LONG);
+        return;
+      }
+    }
+    viewYear = targetYear;
+    renderYearGrid(true);
+    animateYearShift(dir || 0);
+  }
+
   function jumpToToday() {
     var curYear = currentWeekYear();
-    if (viewYear !== curYear) {
+    if (curRowCenter !== null && loadedStartYear !== null && curYear >= loadedStartYear && curYear <= loadedEndYear) {
+      gestures.glide(ui.list, curRowCenter, DUR_LONG);
+    } else {
       viewYear = curYear;
       renderYearGrid(true);
       animateYearShift(0);
-    } else if (curRowCenter !== null) {
-      gestures.glide(ui.list, curRowCenter, DUR_LONG);
     }
   }
 
   function revealWeek(year, weekNum) {
-    var switchedYear = year !== viewYear;
-    if (switchedYear) {
+    var loaded = loadedStartYear !== null && year >= loadedStartYear && year <= loadedEndYear;
+    if (!loaded) {
       viewYear = year;
       renderYearGrid(false);
     }
-    var row = getRowEl(weekNum - 1);
+    var offset = yearStartIdx[year];
+    var row = offset !== undefined ? getRowEl(offset + weekNum - 1) : (ui.list && ui.list.querySelector('.row[data-k="' + year + '-' + weekNum + '"]'));
     if (!row || !ui.list) return;
     var top = row.offsetTop;
     var scrollTop = ui.list.scrollTop;
     var height = ui.list.clientHeight;
-    if (switchedYear || top < scrollTop + 14 || top + row.offsetHeight > scrollTop + height - 14) {
-      gestures.glide(ui.list, gestures.centerTop(row, ui.list), switchedYear ? 0 : DUR_LONG);
+    if (!loaded || top < scrollTop + 14 || top + row.offsetHeight > scrollTop + height - 14) {
+      gestures.glide(ui.list, gestures.centerTop(row, ui.list), !loaded ? 0 : DUR_LONG);
     }
   }
 
@@ -1318,8 +1497,11 @@
     if (ui.stripTrack) ui.stripTrack.classList.remove('scrubbing');
     if (ui.scrubTip) ui.scrubTip.classList.remove('on');
     if (ui.hlTag) ui.hlTag.classList.remove('on');
+    if (highlightedBarIndex >= 0) {
+      if (ui.strip && ui.strip.children[highlightedBarIndex]) ui.strip.children[highlightedBarIndex].classList.remove('h');
+      highlightedBarIndex = -1;
+    }
     if (highlightedIndex >= 0) {
-      if (ui.strip && ui.strip.children[highlightedIndex]) ui.strip.children[highlightedIndex].classList.remove('h');
       var prevRow = getRowEl(highlightedIndex);
       if (prevRow) prevRow.classList.remove('hl');
       highlightedIndex = -1;
@@ -1488,15 +1670,11 @@
       if (action === 'set') return WC.settingsSheet.open(sheetCtx);
       if (action === 'py') {
         if (viewYear <= dates.MIN_YEAR) return;
-        viewYear--;
-        renderYearGrid(true);
-        return animateYearShift(-1);
+        return jumpToYear(viewYear - 1, -1);
       }
       if (action === 'ny') {
         if (viewYear >= dates.MAX_YEAR) return;
-        viewYear++;
-        renderYearGrid(true);
-        return animateYearShift(1);
+        return jumpToYear(viewYear + 1, 1);
       }
       if (action === 'ty') return jumpToToday();
       if (btn.dataset.w) {
@@ -1561,8 +1739,11 @@
         scrubIndex = i;
         clearTimeout(highlightTimer);
 
-        if (highlightedIndex >= 0 && highlightedIndex !== i) {
-          if (ui.strip.children[highlightedIndex]) ui.strip.children[highlightedIndex].classList.remove('h');
+        var gIdx = (yearStartIdx[stripYear] !== undefined ? yearStartIdx[stripYear] : 0) + i;
+        if (highlightedBarIndex >= 0 && highlightedBarIndex !== i) {
+          if (ui.strip.children[highlightedBarIndex]) ui.strip.children[highlightedBarIndex].classList.remove('h');
+        }
+        if (highlightedIndex >= 0 && highlightedIndex !== gIdx) {
           var oldRow = getRowEl(highlightedIndex);
           if (oldRow) oldRow.classList.remove('hl');
         }
@@ -1570,11 +1751,12 @@
         ui.list.classList.add('scrub');
         if (ui.stripTrack) ui.stripTrack.classList.add('scrubbing');
         ui.strip.children[i].classList.add('h');
-        paintMonthBar(i);
-        positionScrubHud(i, rect);
+        highlightedBarIndex = i;
+        paintMonthBar(gIdx);
+        positionScrubHud(gIdx, rect, i, count);
 
-        var row = getRowEl(i);
-        highlightedIndex = i;
+        var row = getRowEl(gIdx);
+        highlightedIndex = gIdx;
         if (row) {
           row.classList.add('hl');
           var rawTop = gestures.centerTop(row, ui.list);
@@ -1615,8 +1797,8 @@
         if (ui.list) ui.list.classList.remove('scrub');
         if (ui.stripTrack) ui.stripTrack.classList.remove('scrubbing');
         if (ui.scrubTip) ui.scrubTip.classList.remove('on');
-        if (highlightedIndex >= 0 && ui.strip && ui.strip.children[highlightedIndex]) {
-          ui.strip.children[highlightedIndex].classList.remove('h');
+        if (highlightedBarIndex >= 0 && ui.strip && ui.strip.children[highlightedBarIndex]) {
+          ui.strip.children[highlightedBarIndex].classList.remove('h');
         }
         highlightTimer = setTimeout(clearScrubHighlight, 900);
       }
