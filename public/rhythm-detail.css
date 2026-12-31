@@ -57,7 +57,7 @@ html.wc-no-splash .wc-splash {
 }
 .wc-sp-b1 { animation: wcBarDraw 260ms cubic-bezier(0.22, 1, 0.36, 1) 90ms forwards; }
 .wc-sp-b2 { animation: wcBarDraw 300ms cubic-bezier(0.22, 1, 0.36, 1) 150ms forwards; }
-.wc-sp-b3 { animation: wcBarDraw 260ms cubic-bezier(0.22, 1, 0.36, 1) 210ms forwards; }
+.wc-sp-b3 { animation: wcBarDraw 300ms cubic-bezier(0.22, 1, 0.36, 1) 210ms forwards; }
 
 .wc-sp-dot {
   transform-box: fill-box;
@@ -173,7 +173,7 @@ html.wc-splash-revealing #app .pager {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   3. CURRENT WEEK SEASON & MOON TILES — Tactile, Simplified, Clearly Clickable
+   3. CURRENT WEEK SEASON & MOON TILES — Concentric, Tactile, Clearly Clickable
    ═══════════════════════════════════════════════════════════════════════════ */
 .wk-rhythm-grid {
   gap: 10px;
@@ -181,27 +181,32 @@ html.wc-splash-revealing #app .pager {
 .rt-tile[data-rt] {
   position: relative;
   cursor: pointer;
-  background: var(--card);
+  background: var(--card-elev, var(--card));
   border: 1px solid var(--border-card);
-  border-radius: var(--rad-md, 16px);
-  padding: 13px 14px 12px;
-  box-shadow: var(--sh-sm, 0 2px 8px rgba(28, 27, 24, 0.05));
+  border-radius: var(--rad-md, 14px);
+  padding: 12px 13px 11px;
+  box-shadow: 0 1px 3px rgba(28, 27, 24, 0.04);
   text-align: left;
   transition:
-    transform 160ms var(--ez),
-    border-color 160ms var(--ez),
-    box-shadow 160ms var(--ez),
-    background-color 160ms var(--ez);
+    transform 180ms var(--ez),
+    border-color 180ms var(--ez),
+    box-shadow 180ms var(--ez),
+    background-color 180ms var(--ez);
 }
 :root[data-theme="dark"] .rt-tile[data-rt] {
-  background: var(--card);
+  background: var(--card-soft);
   border-color: var(--border-card);
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.28);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.24);
 }
 @media (hover: hover) {
   .rt-tile[data-rt]:hover {
+    background: var(--card);
     border-color: var(--chrome);
-    box-shadow: var(--sh-md, 0 6px 18px rgba(28, 27, 24, 0.09));
+    box-shadow: var(--sh-sm);
+  }
+  :root[data-theme="dark"] .rt-tile[data-rt]:hover {
+    background: var(--card-elev);
+    border-color: rgba(243, 242, 238, 0.28);
   }
 }
 .rt-tile[data-rt]:active {
@@ -220,15 +225,15 @@ html.wc-splash-revealing #app .pager {
   gap: 6px;
   font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--mute);
 }
 .rt-tile[data-rt] .rt-val {
-  font-size: 17px;
+  font-size: 16.5px;
   font-weight: 800;
   color: var(--ink);
-  letter-spacing: -0.015em;
+  letter-spacing: -0.018em;
   line-height: 1.2;
 }
 .rt-tile[data-rt] .rt-sub {
@@ -246,20 +251,37 @@ html.wc-splash-revealing #app .pager {
   width: 22px;
   height: 22px;
   border-radius: 999px;
-  background: var(--card-soft);
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
   color: var(--mute);
   flex: none;
-  transition: transform 160ms var(--ez), color 160ms var(--ez), background-color 160ms var(--ez);
+  transition: transform 180ms var(--ez), color 180ms var(--ez), background-color 180ms var(--ez);
+}
+:root[data-theme="dark"] .rt-tap-cue {
+  background: rgba(255, 255, 255, 0.08);
 }
 @media (hover: hover) {
   .rt-tile[data-rt]:hover .rt-tap-cue {
     color: var(--ink);
+    background: color-mix(in srgb, var(--ink) 11%, transparent);
     transform: translate(1px, -1px);
   }
 }
 
+/* Notes-first layout spacing on Current Week & Week Sheet */
+.wk-notes-block {
+  margin-top: 18px;
+}
+.wk-notes-block .q {
+  margin-top: 0;
+}
+.wk-rate-block {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
 /* ═══════════════════════════════════════════════════════════════════════════
-   4. BORDERLESS ATMOSPHERIC FLOATING WHEELS (Zero Solid Disc, Zero Popup Box)
+   4. BORDERLESS ATMOSPHERIC FLOATING WHEELS — Connected Origin Transition
    ═══════════════════════════════════════════════════════════════════════════ */
 html.rh-lens-open,
 html.rh-lens-open body {
@@ -272,7 +294,7 @@ html.rh-lens-open body {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: max(20px, env(safe-area-inset-top, 0)) max(16px, env(safe-area-inset-right, 0)) max(20px, env(safe-area-inset-bottom, 0)) max(16px, env(safe-area-inset-left, 0));
+  padding: max(24px, env(safe-area-inset-top, 0)) max(16px, env(safe-area-inset-right, 0)) max(24px, env(safe-area-inset-bottom, 0)) max(16px, env(safe-area-inset-left, 0));
   isolation: isolate;
 }
 .rh-lens-bg {
@@ -282,29 +304,29 @@ html.rh-lens-open body {
   pointer-events: none;
   opacity: 0;
   background:
-    radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--rh-accent, #1f6e7a) 11%, transparent) 0%, transparent 56%),
-    rgba(244, 242, 236, 0.88);
-  backdrop-filter: blur(28px) saturate(1.15);
-  -webkit-backdrop-filter: blur(28px) saturate(1.15);
-  transition: opacity 280ms cubic-bezier(0.22, 1, 0.36, 1);
+    radial-gradient(circle at 50% 48%, color-mix(in srgb, var(--rh-accent, #1f6e7a) 10%, transparent) 0%, transparent 52%),
+    radial-gradient(ellipse at 50% 50%, rgba(250, 249, 245, 0.90) 0%, rgba(238, 235, 227, 0.94) 100%);
+  backdrop-filter: blur(32px) saturate(1.25);
+  -webkit-backdrop-filter: blur(32px) saturate(1.25);
+  transition: opacity 320ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 :root[data-theme="dark"] .rh-lens-bg {
   background:
-    radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--rh-accent, #94a3b8) 17%, transparent) 0%, transparent 58%),
-    rgba(11, 11, 10, 0.89);
+    radial-gradient(circle at 50% 48%, color-mix(in srgb, var(--rh-accent, #f5c85b) 15%, transparent) 0%, transparent 52%),
+    radial-gradient(ellipse at 50% 50%, rgba(16, 16, 15, 0.88) 0%, rgba(8, 8, 7, 0.95) 100%);
 }
 @supports not (color: color-mix(in srgb, red, blue)) {
-  .rh-lens-bg { background: rgba(244, 242, 236, 0.94); }
-  :root[data-theme="dark"] .rh-lens-bg { background: rgba(11, 11, 10, 0.94); }
+  .rh-lens-bg { background: rgba(244, 242, 236, 0.95); }
+  :root[data-theme="dark"] .rh-lens-bg { background: rgba(11, 11, 10, 0.95); }
 }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .rh-lens-bg {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
-    background: rgba(244, 242, 236, 0.96);
+    background: rgba(244, 242, 236, 0.97);
   }
   :root[data-theme="dark"] .rh-lens-bg {
-    background: rgba(11, 11, 10, 0.96);
+    background: rgba(11, 11, 10, 0.97);
   }
 }
 @media (prefers-reduced-transparency: reduce) {
@@ -317,7 +339,7 @@ html.rh-lens-open body {
 .rh-lens.is-open .rh-lens-bg { opacity: 1; }
 .rh-lens.is-closing .rh-lens-bg {
   opacity: 0;
-  transition-duration: 200ms;
+  transition-duration: 210ms;
 }
 .rh-lens-dismiss {
   position: absolute;
@@ -333,22 +355,23 @@ html.rh-lens-open body {
 .rh-lens-float {
   position: relative;
   z-index: 2;
-  width: min(344px, calc(100% - 12px));
+  width: min(352px, calc(100% - 12px));
   outline: none;
   opacity: 0;
-  transform: scale(0.92) translateY(10px);
-  transition: opacity 280ms cubic-bezier(0.22, 1, 0.36, 1),
-              transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  transform: translate3d(var(--origin-x, 0px), var(--origin-y, 14px), 0) scale(0.88);
+  transition: opacity 300ms cubic-bezier(0.22, 1, 0.36, 1),
+              transform 360ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, opacity;
   pointer-events: none;
 }
 .rh-lens.is-open .rh-lens-float {
   opacity: 1;
-  transform: none;
+  transform: translate3d(0, 0, 0) scale(1);
 }
 .rh-lens.is-closing .rh-lens-float {
   opacity: 0;
-  transform: scale(0.94) translateY(8px);
-  transition-duration: 180ms;
+  transform: translate3d(var(--origin-x, 0px), var(--origin-y, 10px), 0) scale(0.91);
+  transition-duration: 200ms;
 }
 
 .rh-dial-plate {
@@ -362,7 +385,7 @@ html.rh-lens-open body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
+  gap: 20px;
   user-select: none;
   -webkit-user-select: none;
   pointer-events: none;
@@ -373,13 +396,33 @@ html.rh-lens-open body {
   display: none !important;
 }
 
-/* Non-obstructing floating top readout (above thumb & dial) */
+/* Staggered soft reveal for readout & footer */
+.rh-hero-readout,
+.rh-float-foot {
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity 280ms cubic-bezier(0.22, 1, 0.36, 1) 60ms,
+              transform 320ms cubic-bezier(0.22, 1, 0.36, 1) 60ms;
+}
+.rh-lens.is-open .rh-hero-readout,
+.rh-lens.is-open .rh-float-foot {
+  opacity: 1;
+  transform: none;
+}
+.rh-lens.is-closing .rh-hero-readout,
+.rh-lens.is-closing .rh-float-foot {
+  opacity: 0;
+  transition-delay: 0ms;
+  transition-duration: 140ms;
+}
+
+/* Non-obstructing floating top readout (generous breathing room above dial) */
 .rh-hero-readout {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3px;
-  min-height: 54px;
+  gap: 5px;
+  min-height: 60px;
   text-align: center;
   pointer-events: auto;
 }
@@ -387,26 +430,26 @@ html.rh-lens-open body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 9px;
 }
 .rh-hero-dot {
   width: 9px;
   height: 9px;
   border-radius: 50%;
   background: var(--rh-accent, var(--ink));
-  box-shadow: 0 0 10px color-mix(in srgb, var(--rh-accent, var(--ink)) 45%, transparent);
-  transition: background-color 200ms var(--ez), transform 200ms var(--ez);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--rh-accent, var(--ink)) 48%, transparent);
+  transition: background-color 220ms var(--ez), transform 220ms var(--ez);
 }
 .rh-dial-plate.is-scrubbing .rh-hero-dot {
   transform: scale(1.25);
 }
 .rh-hero-title {
-  font-size: 26px;
+  font-size: 28px;
   font-weight: 800;
-  letter-spacing: -0.025em;
-  line-height: 1.1;
+  letter-spacing: -0.03em;
+  line-height: 1.08;
   color: var(--ink);
-  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .rh-dial-plate.is-scrubbing .rh-hero-title {
   transform: translateY(-2px);
@@ -433,10 +476,10 @@ html.rh-lens-open body {
   font-family: var(--sans);
   font-size: 11px;
   font-weight: 700;
-  padding: 3px 10px;
+  padding: 3.5px 11px;
   line-height: 1.25;
   cursor: pointer;
-  transition: transform 150ms var(--ez), opacity 150ms var(--ez);
+  transition: transform 160ms var(--ez), opacity 160ms var(--ez);
 }
 .rh-reset-pill:active { transform: scale(0.94); }
 .rh-reset-pill:focus-visible { outline: 2px solid var(--chrome); outline-offset: 2px; }
@@ -444,8 +487,8 @@ html.rh-lens-open body {
 /* Pure Floating Dial — NO solid circle background, NO border, NO coaster disc */
 .rh-svg-wrap {
   position: relative;
-  width: min(312px, 88vw);
-  height: min(312px, 88vw);
+  width: min(304px, 84vw);
+  height: min(304px, 84vw);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -480,75 +523,86 @@ html.rh-lens-open body {
 .rh-track-base {
   fill: none;
   stroke: var(--ink);
-  stroke-opacity: 0.07;
-  stroke-width: 1.25;
+  stroke-opacity: 0.06;
+  stroke-width: 1.2;
 }
 :root[data-theme="dark"] .rh-track-base {
-  stroke-opacity: 0.11;
+  stroke-opacity: 0.10;
 }
 .rh-compass {
   font-family: var(--sans);
   font-size: 8.5px;
   font-weight: 800;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.11em;
   fill: var(--mute);
-  opacity: 0.56;
+  opacity: 0.58;
   pointer-events: none;
 }
 .rh-sector {
   cursor: pointer;
   stroke: var(--seg-c, #1f6e7a) !important;
   opacity: 0.34;
-  stroke-width: 11px !important;
+  stroke-width: 10px !important;
   transform: translate(0px, 0px);
   transition:
-    transform 280ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 200ms var(--ez),
-    stroke-width 220ms cubic-bezier(0.22, 1, 0.36, 1),
-    filter 220ms var(--ez);
+    transform 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 220ms var(--ez),
+    stroke-width 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 260ms var(--ez);
 }
 @media (hover: hover) {
   .rh-sector:hover {
-    opacity: 0.74;
+    opacity: 0.72;
   }
 }
 .rh-sector.is-active,
 :root[data-theme="dark"] .rh-sector.is-active {
   stroke: var(--seg-c, #1f6e7a) !important;
   opacity: 1;
-  stroke-width: 17.5px !important;
+  stroke-width: 16px !important;
   transform: translate(var(--lift-x, 0px), var(--lift-y, 0px));
-  filter: drop-shadow(0 6px 14px color-mix(in srgb, var(--seg-c, #1f6e7a) 38%, transparent));
+  filter: drop-shadow(0 6px 14px color-mix(in srgb, var(--seg-c, #1f6e7a) 36%, transparent));
 }
 .rh-dial-plate.is-scrubbing .rh-sector.is-active {
-  stroke-width: 19px !important;
+  stroke-width: 18px !important;
   transform: translate(var(--lift-scrub-x, 0px), var(--lift-scrub-y, 0px));
-  filter: drop-shadow(0 10px 20px color-mix(in srgb, var(--seg-c, #1f6e7a) 48%, transparent));
+  filter: drop-shadow(0 10px 20px color-mix(in srgb, var(--seg-c, #1f6e7a) 46%, transparent));
 }
 .rh-week-tick {
   stroke: var(--mute);
-  opacity: 0.22;
+  opacity: 0.20;
   stroke-width: 1;
   stroke-linecap: round;
   pointer-events: none;
 }
 .rh-week-tick.maj {
-  opacity: 0.52;
-  stroke-width: 1.35;
+  opacity: 0.48;
+  stroke-width: 1.3;
 }
 .rh-season-center {
   pointer-events: none;
-  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
   transform-box: fill-box;
   transform-origin: center;
 }
 .rh-dial-plate.is-scrubbing .rh-season-center {
-  transform: scale(1.08);
+  transform: scale(1.06);
+}
+.rh-center-desc {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  fill: var(--mute);
+  opacity: 0.78;
+  font-family: var(--sans);
+  pointer-events: none;
 }
 .rh-center-cue {
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 700;
-  fill: var(--mute);
+  fill: var(--ink);
+  opacity: 0.82;
   font-family: var(--sans);
   font-variant-numeric: tabular-nums;
   pointer-events: none;
@@ -558,106 +612,116 @@ html.rh-lens-open body {
   stroke: var(--bg);
   stroke-width: 2;
   pointer-events: none;
-  transition: opacity 150ms var(--ez);
+  transition: opacity 180ms var(--ez);
 }
 .rh-scrub-knob { pointer-events: none; }
 .rh-knob-halo {
   opacity: 0.22;
-  transition: opacity 150ms var(--ez);
+  transition: opacity 180ms var(--ez);
 }
 .rh-knob-halo--moon {
-  fill: var(--ink);
-  opacity: 0.14;
+  fill: var(--lun-full);
+  opacity: 0.20;
 }
-.rh-dial-plate.is-scrubbing .rh-knob-halo { opacity: 0.42; }
+.rh-dial-plate.is-scrubbing .rh-knob-halo { opacity: 0.40; }
 .rh-knob-ring {
   fill: var(--card);
   stroke: var(--ink);
-  stroke-width: 2.2;
-  filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.24));
+  stroke-width: 2.1;
+  filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.22));
 }
-.rh-knob-core--moon { fill: var(--ink); }
+.rh-knob-core--moon { fill: var(--lun-full-border); }
+:root[data-theme="dark"] .rh-knob-core--moon { fill: var(--lun-full); }
 
-/* Real-Moon Wheel — Pure Floating Sphere + Hairline Orbit */
+/* Real-Moon Wheel — Medium Poised Sphere + Breathable Hairline Orbit */
 .rh-moon-orbit {
   stroke: var(--ink);
-  stroke-opacity: 0.13;
-  stroke-width: 1.25;
+  stroke-opacity: 0.12;
+  stroke-width: 1.2;
   fill: none;
 }
 .rh-tithi-dot {
   fill: var(--mute);
-  opacity: 0.36;
+  opacity: 0.34;
   pointer-events: none;
 }
 .rh-moon-prog {
   fill: none;
-  stroke: var(--ink);
+  stroke: var(--lun-full-border);
   stroke-width: 2.2;
   stroke-linecap: round;
-  opacity: 0.72;
+  opacity: 0.78;
   pointer-events: none;
+}
+:root[data-theme="dark"] .rh-moon-prog {
+  stroke: var(--lun-full);
+  opacity: 0.82;
 }
 .rh-moon-sphere-group {
   transform-box: fill-box;
   transform-origin: center;
-  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .rh-dial-plate.is-scrubbing .rh-moon-sphere-group {
   transform: scale(1.045);
 }
 .rh-moon-well {
   fill: #0b0d12;
-  stroke: rgba(255, 255, 255, 0.14);
+  stroke: rgba(255, 255, 255, 0.12);
   stroke-width: 1;
-  filter: drop-shadow(0 16px 36px rgba(0, 0, 0, 0.28));
+  filter: drop-shadow(0 14px 32px rgba(20, 18, 14, 0.24));
 }
 :root[data-theme="dark"] .rh-moon-well {
   fill: #050609;
-  stroke: rgba(255, 255, 255, 0.16);
-  filter: drop-shadow(0 18px 44px rgba(0, 0, 0, 0.72));
+  stroke: rgba(255, 255, 255, 0.15);
+  filter: drop-shadow(0 16px 40px rgba(0, 0, 0, 0.72));
 }
 .rh-moon-limb-rim {
-  stroke: rgba(255, 255, 255, 0.24);
-  stroke-width: 0.9;
+  stroke: rgba(255, 255, 255, 0.22);
+  stroke-width: 0.85;
   fill: none;
   pointer-events: none;
 }
+
+/* Cardinal Mini-Moons — 100% Consistent with All Weeks Purnima (gold) & Amavasya (dark) */
 .rh-moon-phase-hit {
   cursor: pointer;
   outline: none;
-  opacity: 0.62;
+  opacity: 0.78;
   transform-box: fill-box;
   transform-origin: center;
-  transition: opacity 180ms var(--ez), transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 200ms var(--ez), transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 @media (hover: hover) {
   .rh-moon-phase-hit:hover { opacity: 1; transform: scale(1.12); }
 }
 .rh-moon-phase-hit.is-phase-active {
   opacity: 1;
-  transform: scale(1.24);
+  transform: scale(1.26);
 }
 .rh-moon-phase-hit:focus-visible { outline: 2px solid var(--chrome); outline-offset: 2px; }
 .rh-mini-moon-bg {
-  fill: var(--bg);
-  stroke: var(--mute);
-  stroke-opacity: 0.45;
-  stroke-width: 1.2;
+  fill: var(--lun-new);
+  stroke: var(--lun-new-border);
+  stroke-width: 1.25;
 }
-.rh-mini-moon-lit { fill: var(--ink); }
-.rh-mini-moon-new {
-  fill: none;
-  stroke: var(--mute);
-  stroke-width: 1.4;
+.rh-mini-moon-lit {
+  fill: var(--lun-full);
+}
+.rh-mini-moon-full-ring {
+  fill: var(--lun-full);
+  stroke: var(--lun-full-border);
+  stroke-width: 1.15;
 }
 .rh-moon-phase-hit.is-phase-active .rh-mini-moon-bg {
   stroke: var(--ink);
-  stroke-opacity: 1;
-  stroke-width: 1.7;
+  stroke-width: 1.65;
+}
+.rh-moon-phase-hit.is-phase-active .rh-mini-moon-full-ring {
+  filter: drop-shadow(0 0 6px var(--lun-full-glow));
 }
 
-/* Minimal Quiet Footer Below Wheel (Zero Heavy Pill Boxes) */
+/* Minimal Quiet Footer Below Wheel */
 .rh-float-foot {
   display: flex;
   flex-direction: column;
@@ -669,8 +733,8 @@ html.rh-lens-open body {
 .rh-season-dots {
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 6px 10px;
+  gap: 10px;
+  padding: 6px 12px;
 }
 .rh-s-dot {
   width: 9px;
@@ -681,17 +745,17 @@ html.rh-lens-open body {
   background: var(--dot-c, var(--chrome));
   opacity: 0.34;
   cursor: pointer;
-  transition: width 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms var(--ez), transform 150ms var(--ez);
+  transition: width 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms var(--ez), transform 160ms var(--ez);
 }
 .rh-s-dot.is-active {
-  width: 26px;
+  width: 28px;
   opacity: 1;
 }
 .rh-s-dot:active { transform: scale(0.92); }
 .rh-s-dot:focus-visible { outline: 2px solid var(--chrome); outline-offset: 2px; }
 
 .rh-quiet-foot {
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 700;
   color: var(--mute);
   font-variant-numeric: tabular-nums;
@@ -701,6 +765,8 @@ html.rh-lens-open body {
 @media (prefers-reduced-motion: reduce) {
   .rh-lens-bg,
   .rh-lens-float,
+  .rh-hero-readout,
+  .rh-float-foot,
   .rh-sector,
   .rh-season-center,
   .rh-moon-sphere-group,

@@ -61,16 +61,18 @@
             '<div id="wk-rhythm"></div>' +
           '</div>' +
           '<div class="wk-body" id="wk-body">' +
+            '<div class="wk-notes-block">' +
+              '<div class="q wk-q-first">Notes</div>' +
+              WC.richNote.renderHtml('nt', 'What matters most this week? Capture your focus, small wins, or reflections…', '') +
+            '</div>' +
             '<div class="wk-rate-block">' +
-              '<div class="q wk-q-first" id="wk-rq">Rate this week</div>' +
-              '<div class="seg wk-rate-seg" id="sg" role="group" aria-label="Week rating" >' +
+              '<div class="q" id="wk-rq">Rate this week</div>' +
+              '<div class="seg wk-rate-seg" id="sg" role="group" aria-label="Week rating">' +
               '<button data-r="1">Rough</button>' +
               '<button data-r="2">Okay</button>' +
               '<button data-r="3">Strong</button>' +
               '</div>' +
             '</div>' +
-            '<div class="q">Notes</div>' +
-            WC.richNote.renderHtml('nt', 'What matters most this week? Capture your focus, small wins, or reflections…', '') +
           '</div>' +
         '</div>',
       onClose: function () {

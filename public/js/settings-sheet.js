@@ -513,13 +513,25 @@
         return;
       }
 
+      function deferStateTransition(opts) {
+        if (typeof requestAnimationFrame === 'function') {
+          requestAnimationFrame(function () {
+            requestAnimationFrame(function () {
+              ctx.applyStateTransition(opts);
+            });
+          });
+        } else {
+          ctx.applyStateTransition(opts);
+        }
+      }
+
       if (btn.dataset.h) {
         var nextH = btn.dataset.h;
         if (S.hemi === nextH) return;
         S.hemi = nextH;
         store.saveNow();
-        ctx.applyStateTransition({ structure: false, appearance: true });
         syncUI(false);
+        deferStateTransition({ structure: false, appearance: true });
         return;
       }
 
@@ -550,8 +562,12 @@
 
         if (changedStructure) store.remapEntries(oldMode, oldStart);
         store.saveNow();
-        ctx.applyStateTransition({ structure: changedStructure, appearance: changedAppearance });
         syncUI(false);
+        if (groupId === 't') {
+          ctx.applyStateTransition({ structure: false, appearance: true });
+        } else {
+          deferStateTransition({ structure: changedStructure, appearance: changedAppearance });
+        }
         return;
       }
 
