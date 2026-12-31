@@ -1,6 +1,6 @@
 /*
- Date, week-numbering, and dual season calculations:
- - India 6 Ritus (Shad Ritu calibrated to IMD North Indian plains climate)
+ Date, week-numbering, continuous cross-year range, and dual season calculations:
+ - India 6 Ritus (Shad Ritu: year-aware astronomical solstice + IMD 1971-2026 climate calibration)
  - Temperate 4 Seasons (Northern & Southern hemispheres via tropical year)
  All calendar maths use UTC-midnight millisecond timestamps so DST can never shift a day.
  Cached Intl.DateTimeFormat instances accept numeric timestamps directly (zero Date allocations).
@@ -21,18 +21,22 @@
   var NEXT_EVENTS = ['summer solstice', 'autumn equinox', 'winter solstice', 'spring equinox'];
 
   /*
-   India 6 Ritus calibrated to IMD 1971-2026 North Indian plains climate:
-   Shishira (Jan 1 - Feb 18), Vasanta (Feb 19 - Apr 5), Grishma (Apr 6 - Jun 26),
-   Varsha (Jun 27 - Sep 25, matching IMD normal onset/withdrawal),
-   Sharad (Sep 26 - Nov 14), Hemanta (Nov 15 - Dec 31).
+   India 6 Ritus — Year-aware calibration blending Drik Panchang (Sayan/tropical solar rhythm)
+   and IMD (1971-2026 North Indian plains climatology):
+   - Shishira (Peak Winter):   Dec 22 (Winter Solstice) – Feb 18
+   - Vasanta  (Spring):        Feb 19 – Apr 9  (spans Vernal Equinox Mar 20 & Holi)
+   - Grishma  (Summer):        Apr 10 – Jun 24 (IMD pre-monsoon heatwave through Summer Solstice)
+   - Varsha   (Monsoon):       Jun 25 – Sep 22 (IMD normal SW Monsoon onset to withdrawal / Equinox)
+   - Sharad   (Autumn):        Sep 23 – Nov 10 (Clear post-monsoon skies, Navratri/Diwali)
+   - Hemanta  (Pre-Winter):    Nov 11 – Dec 21 (Early winter chill, ends at Winter Solstice)
   */
-  var RITUS = [
-    { name: 'Shishira', desc: 'Peak Winter', startDoy: 0, nextName: 'Vasanta' },
-    { name: 'Vasanta', desc: 'Spring', startDoy: 49, nextName: 'Grishma' },
-    { name: 'Grishma', desc: 'Summer', startDoy: 95, nextName: 'Varsha' },
-    { name: 'Varsha', desc: 'Monsoon', startDoy: 177, nextName: 'Sharad' },
-    { name: 'Sharad', desc: 'Autumn', startDoy: 268, nextName: 'Hemanta' },
-    { name: 'Hemanta', desc: 'Early Winter', startDoy: 318, nextName: 'Shishira' }
+  var RITU_DEFS = [
+    { name: 'Shishira', desc: 'Peak Winter', month: 11, day: 22, nextName: 'Vasanta',  solstice: 'winter' },
+    { name: 'Vasanta',  desc: 'Spring',      month: 1,  day: 19, nextName: 'Grishma' },
+    { name: 'Grishma',  desc: 'Summer',      month: 3,  day: 10, nextName: 'Varsha' },
+    { name: 'Varsha',   desc: 'Monsoon',     month: 5,  day: 25, nextName: 'Sharad' },
+    { name: 'Sharad',   desc: 'Autumn',      month: 8,  day: 23, nextName: 'Hemanta' },
+    { name: 'Hemanta',  desc: 'Pre-Winter',  month: 10, day: 11, nextName: 'Shishira' }
   ];
 
   /* Cached UTC formatters */
@@ -81,6 +85,48 @@
     return (year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)) ? 366 : 365;
   }
 
+  function doyOf(year, month0, day) {
+    return Math.floor((Date.UTC(year, month0, day) - Date.UTC(year, 0, 1)) / DAY_MS);
+  }
+
+  /* Astronomical Winter Solstice day in Dec (21 or 22) in IST (+5:30) for `year` */
+  function winterSolsticeDecDay(year) {
+    var wsUtc = MARCH_EQUINOX_2000 + (year - 2000 + 0.7534) * TROPICAL_YEAR_MS;
+    var wsIst = new Date(wsUtc + 5.5 * 36e5);
+    var d = wsIst.getUTCDate();
+    return (d === 21 || d === 22) ? d : 22;
+  }
+
+  var rituYearCache = Object.create(null);
+
+  /* Returns chronological Jan-1..Dec-31 Ritu segments for a specific calendar year (leap-safe) */
+  function getRitusForYear(year) {
+    if (rituYearCache[year]) return rituYearCache[year];
+    var total = daysInYear(year);
+    var wsDay = winterSolsticeDecDay(year);
+    var dVas = doyOf(year, 1, 19);      /* Feb 19 */
+    var dGri = doyOf(year, 3, 10);      /* Apr 10 */
+    var dVar = doyOf(year, 5, 25);      /* Jun 25 */
+    var dSha = doyOf(year, 8, 23);      /* Sep 23 */
+    var dHem = doyOf(year, 10, 11);     /* Nov 11 */
+    var dShi2 = doyOf(year, 11, wsDay); /* Dec 21/22 (Winter Solstice) */
+
+    var list = [
+      { name: 'Shishira', desc: 'Peak Winter', startDoy: 0,     endDoy: dVas - 1,  nextName: 'Vasanta',  wrapStartDoy: dShi2 },
+      { name: 'Vasanta',  desc: 'Spring',      startDoy: dVas,  endDoy: dGri - 1,  nextName: 'Grishma' },
+      { name: 'Grishma',  desc: 'Summer',      startDoy: dGri,  endDoy: dVar - 1,  nextName: 'Varsha' },
+      { name: 'Varsha',   desc: 'Monsoon',     startDoy: dVar,  endDoy: dSha - 1,  nextName: 'Sharad' },
+      { name: 'Sharad',   desc: 'Autumn',      startDoy: dSha,  endDoy: dHem - 1,  nextName: 'Hemanta' },
+      { name: 'Hemanta',  desc: 'Pre-Winter',  startDoy: dHem,  endDoy: dShi2 - 1, nextName: 'Shishira' },
+      { name: 'Shishira', desc: 'Peak Winter', startDoy: dShi2, endDoy: total - 1, nextName: 'Vasanta',  mergeInto: 0 }
+    ];
+    rituYearCache[year] = list;
+    return list;
+  }
+
+  /* Backward-compatible reference list for 2026 */
+  var RITUS = getRitusForYear(2026).slice(0, 6);
+
   /* UTC-midnight ms of the first day of Week 1 for week-year `year` */
   function weekOneStart(year, mode, startDay) {
     var isIso = mode === 'iso';
@@ -107,6 +153,40 @@
     return [wy, wn];
   }
 
+  /*
+   Compute the exact visible header year & month range from first/last visible row metadata.
+   Guarantees monthShort and year ALWAYS come from the same calendar UTC date (never mixes
+   week-numbering year 2027 with Dec 2026 to emit "Dec '27").
+  */
+  function computeVisibleRange(mFirst, mLast) {
+    var sYr = mFirst.midCalYear;
+    var sMoShort = mFirst.midMonthShort;
+    var sMoLong = mFirst.midMonthLong;
+
+    var useLastEnd = mLast.endCalYear > mLast.startCalYear;
+    var eYr = useLastEnd ? mLast.endCalYear : mLast.midCalYear;
+    var eMoShort = useLastEnd ? mLast.endMonthShort : mLast.midMonthShort;
+    var eMoLong = useLastEnd ? mLast.endMonthLong : mLast.midMonthLong;
+
+    var spansYears = sYr !== eYr;
+    var yrText = spansYears ? (sYr + ' – ' + eYr) : String(sYr);
+    var monthText;
+    if (spansYears) {
+      monthText = sMoShort + " '" + String(sYr).slice(-2) + ' – ' + eMoShort + " '" + String(eYr).slice(-2);
+    } else if (sMoLong === eMoLong) {
+      monthText = sMoLong;
+    } else {
+      monthText = sMoShort + ' – ' + eMoShort;
+    }
+    return {
+      spansYears: spansYears,
+      yrText: yrText,
+      monthText: monthText,
+      startYear: sYr,
+      endYear: eYr
+    };
+  }
+
   function isIndiaModel(hemiPref) {
     return hemiPref === 'in';
   }
@@ -130,13 +210,24 @@
       var y = new Date(ms).getUTCFullYear();
       var doy = dayOfYear(ms);
       var total = daysInYear(y);
-      var idx = RITUS.length - 1;
-      for (var i = 0; i < RITUS.length; i++) {
-        if (doy >= RITUS[i].startDoy) idx = i;
+      var list = getRitusForYear(y);
+      var cur = list[list.length - 1];
+      var idx = list.length - 1;
+      for (var i = 0; i < list.length; i++) {
+        if (doy >= list[i].startDoy && doy <= list[i].endDoy) {
+          cur = list[i];
+          idx = i;
+          break;
+        }
       }
-      var cur = RITUS[idx];
-      var nextStart = idx < RITUS.length - 1 ? RITUS[idx + 1].startDoy : total;
-      var daysUntil = Math.max(1, nextStart - doy);
+      var daysUntil;
+      if (idx === list.length - 1) {
+        /* Late-December Shishira wraps smoothly into next year's Vasanta (Feb 19) */
+        var nextYearVas = getRitusForYear(y + 1)[1].startDoy;
+        daysUntil = Math.max(1, (total - doy) + nextYearVas);
+      } else {
+        daysUntil = Math.max(1, list[idx + 1].startDoy - doy);
+      }
       return {
         name: cur.name,
         desc: cur.desc,
@@ -180,6 +271,8 @@
     MAX_YEAR: MAX_YEAR,
     AUTO_SOUTH: AUTO_SOUTH,
     RITUS: RITUS,
+    RITU_DEFS: RITU_DEFS,
+    getRitusForYear: getRitusForYear,
     todayUtcMs: todayUtcMs,
     clampYear: clampYear,
     dayOfYear: dayOfYear,
@@ -188,6 +281,7 @@
     weeksInYear: weeksInYear,
     weekYearOf: weekYearOf,
     weekOf: weekOf,
+    computeVisibleRange: computeVisibleRange,
     isIndiaModel: isIndiaModel,
     isSouthern: isSouthern,
     seasonPhase: seasonPhase,

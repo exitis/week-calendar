@@ -65,13 +65,22 @@
     return cut;
   }
 
+  function hasMeaningfulNoteText(str) {
+    var plain = String(str || '')
+      .replace(/<[^>]*>/g, ' ')
+      .replace(/&nbsp;|&#160;/gi, ' ')
+      .replace(/\u00a0|\u200b/g, ' ')
+      .trim();
+    return plain.length > 0;
+  }
+
   function sanitizeEntries(rawNotes, rawRate) {
     var notes = {};
     var rate = {};
     if (isPlainObject(rawNotes)) {
       Object.keys(rawNotes).forEach(function (k) {
         var norm = normalizeWeekKey(k);
-        if (norm && typeof rawNotes[k] === 'string' && rawNotes[k].trim()) {
+        if (norm && typeof rawNotes[k] === 'string' && hasMeaningfulNoteText(rawNotes[k])) {
           notes[norm] = truncateHtmlSafe(rawNotes[k], 12000);
         }
       });
@@ -178,7 +187,7 @@
         if (out[nextKey] === undefined) {
           out[nextKey] = map[k];
         } else if (isText) {
-          out[nextKey] += '<br><br>' + map[k];
+          out[nextKey] = truncateHtmlSafe(out[nextKey] + '<br><br>' + map[k], 12000);
         } else {
           out[nextKey] = map[k];
         }

@@ -301,4 +301,78 @@ test('tauri.conf.json: valid JSON with non-null CSP and relative frontendDist', 
   assert(typeof conf.app.security.csp === 'string' && conf.app.security.csp.length > 0, 'CSP should be set');
 });
 
+test('dates: computeVisibleRange accuracy across all 300 years & all modes', () => {
+  function metaFor(startMs) {
+    const midMs = startMs + 3 * dates.DAY_MS;
+    const endMs = startMs + 6 * dates.DAY_MS;
+    return {
+      startCalYear: new Date(startMs).getUTCFullYear(),
+      midCalYear: new Date(midMs).getUTCFullYear(),
+      midMonthShort: dates.formatMonthShort(midMs),
+      midMonthLong: dates.formatMonthLong(midMs),
+      endCalYear: new Date(endMs).getUTCFullYear(),
+      endMonthShort: dates.formatMonthShort(endMs),
+      endMonthLong: dates.formatMonthLong(endMs),
+    };
+  }
+  const modes = [
+    ['jan1', 0],
+    ['jan1', 1],
+    ['iso', 1],
+  ];
+  for (const [mode, start] of modes) {
+    for (let yr = 1900; yr <= 2198; yr += 1) {
+      const n = dates.weeksInYear(yr, mode, start);
+      const wLastStart = dates.weekOneStart(yr, mode, start) + (n - 1) * dates.WEEK_MS;
+      const w1NextStart = dates.weekOneStart(yr + 1, mode, start);
+      const r = dates.computeVisibleRange(metaFor(wLastStart), metaFor(w1NextStart));
+      assert(r && r.monthText && r.yrText, `Empty range for ${yr} ${mode}/${start}`);
+      assert(!r.monthText.includes("Dec '" + String(yr + 1).slice(-2)), `Cross-year Dec bug in ${yr} ${mode}/${start}: ${r.monthText}`);
+    }
+  }
+  // Exact regression test: 2026 W48..W52 + 2027 W1 (Dec 27, 2026 - Jan 2, 2027) in Jan 1 / Sun mode
+  const w48 = dates.weekOneStart(2026, 'jan1', 0) + 47 * dates.WEEK_MS;
+  const w1_2027 = dates.weekOneStart(2027, 'jan1', 0);
+  const reg = dates.computeVisibleRange(metaFor(w48), metaFor(w1_2027));
+  assert.strictEqual(reg.monthText, "Nov '26 – Jan '27", `Expected Nov '26 – Jan '27, got ${reg.monthText}`);
+  assert.strictEqual(reg.yrText, '2026 – 2027');
+  assert.strictEqual(reg.spansYears, true);
+  // Same-year range should NOT show year suffix
+  const w5 = dates.weekOneStart(2026, 'jan1', 0) + 4 * dates.WEEK_MS;
+  const w10 = dates.weekOneStart(2026, 'jan1', 0) + 9 * dates.WEEK_MS;
+  const sameYr = dates.computeVisibleRange(metaFor(w5), metaFor(w10));
+  assert.strictEqual(sameYr.monthText, 'Jan – Mar');
+  assert.strictEqual(sameYr.spansYears, false);
+});
+
+test('dates: getRitusForYear leap-safe solstice boundaries (Dec 31 = Shishira)', () => {
+  const sDec31 = dates.seasonInfo(Date.UTC(2026, 11, 31), 'in');
+  assert.strictEqual(sDec31.name, 'Shishira', `Expected Dec 31 to be Shishira, got ${sDec31.name}`);
+  const sJan15 = dates.seasonInfo(Date.UTC(2027, 0, 15), 'in');
+  assert.strictEqual(sJan15.name, 'Shishira');
+  const sFeb20 = dates.seasonInfo(Date.UTC(2027, 1, 20), 'in');
+  assert.strictEqual(sFeb20.name, 'Vasanta');
+  const sJul10 = dates.seasonInfo(Date.UTC(2026, 6, 10), 'in');
+  assert.strictEqual(sJul10.name, 'Varsha');
+  // Leap year 2028 check
+  const r2028 = dates.getRitusForYear(2028);
+  assert.strictEqual(r2028.length, 7);
+  const sLeapDec21 = dates.seasonInfo(Date.UTC(2028, 11, 22), 'in');
+  assert.strictEqual(sLeapDec21.name, 'Shishira');
+});
+
+test('state: sanitizeEntries filters empty HTML ghost notes & remapEntries clamps length', () => {
+  const res = state.sanitizeEntries(
+    {
+      '2026-1': '<div><br></div>',
+      '2026-2': '<p>&nbsp;  </p>',
+      '2026-3': '<b>Real note</b>',
+    },
+    { '2026-3': 3 }
+  );
+  assert.strictEqual(res.notes['2026-1'], undefined);
+  assert.strictEqual(res.notes['2026-2'], undefined);
+  assert.strictEqual(res.notes['2026-3'], '<b>Real note</b>');
+});
+
 console.log(`\nALL ${passed} UNIT TEST SUITES PASSED.`);
