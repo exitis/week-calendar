@@ -3,11 +3,12 @@
  Pre-caches all core local assets on install and serves stale-while-revalidate
  so the app opens instantaneously with zero internet connection.
 */
-var CACHE_NAME = 'week-calendar-v41';
+var CACHE_NAME = 'week-calendar-v43';
 var CORE_ASSETS = [
   './',
   './index.html',
   './styles.css',
+  './rhythm-detail.css',
   './icon.svg',
   './manifest.webmanifest',
   './js/dates.js',
@@ -19,6 +20,7 @@ var CORE_ASSETS = [
   './js/week-sheet.js',
   './js/settings-sheet.js',
   './js/walkthrough.js',
+  './js/moon-texture.js',
   './js/rhythm-detail.js',
   './js/app.js'
 ];
