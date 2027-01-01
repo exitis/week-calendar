@@ -734,6 +734,12 @@
     return false;
   };
 
+  function applyMonthHighlight() {
+    if (!ui.cal) return;
+    ui.cal.setAttribute('data-mh', S.monthHighlight ? '1' : '0');
+    ui.cal.setAttribute('data-mhp', S.monthPalette || 'stone');
+  }
+
   function applyStateTransition(opts) {
     var structure = !!(opts && opts.structure);
     var appearance = !!(opts && opts.appearance);
@@ -741,6 +747,7 @@
       colors.clearCache();
       applyTheme();
       applyLocale();
+      applyMonthHighlight();
     }
     if (structure) viewYear = null;
     renderAll(structure);
@@ -856,17 +863,17 @@
     if (targetIndex !== activeTab) gestures.haptic();
     activeTab = targetIndex;
     syncTabButtons();
+    syncPaneInert();
     if (ui.track) ui.track.classList.add('is-panning');
     var from = pagerX;
     var to = -targetIndex * pagerWidth;
     if (Math.abs(to - from) < 0.5) {
       setPagerX(to, true);
       if (ui.track) ui.track.classList.remove('is-panning');
-      syncPaneInert();
       return;
     }
     var startTime = performance.now();
-    var dur = gestures.prefersReducedMotion() ? 1 : DUR_LONG;
+    var dur = gestures.prefersReducedMotion() ? 1 : 300;
     (function step(now) {
       var k = Math.min(1, Math.max(0, now - startTime) / dur);
       var done = k >= 1;
@@ -889,7 +896,7 @@
       '<div class="app">' +
         '<div class="top">' +
           '<span class="top-sp" aria-hidden="true"></span>' +
-          '<span class="brand">' + escapeHtml(t('brand')) + '</span>' +
+          '<span class="brand" id="brandTitle" role="button" tabindex="0">' + escapeHtml(t('brand')) + '</span>' +
           '<button class="ico" data-a="set" aria-label="' + escapeHtml(t('settings')) + '">' +
             '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
               '<circle cx="12" cy="12" r="3"/>' +
@@ -966,6 +973,8 @@
     ui.stMeta = document.getElementById('stMeta');
 
     applyLocale();
+    applyMonthHighlight();
+    bindBrandEasterEgg();
     ui.list.addEventListener('scroll', onListScroll, { passive: true });
     bindP1ElasticOverscroll();
     pagerWidth = ui.pager.clientWidth || 1;
@@ -973,6 +982,109 @@
     renderedTab = -1;
     syncTabButtons();
     syncPaneInert();
+  }
+
+  /* Playful Press-and-Hold Firecracker + Year Pop-Up Easter Egg on Main Title */
+  function bindBrandEasterEgg() {
+    var el = document.getElementById('brandTitle');
+    if (!el || el._eeBound) return;
+    el._eeBound = true;
+    var holdTimer = 0;
+    var resetTimer = 0;
+    var active = false;
+
+    function launchFireworks() {
+      if (active) return;
+      active = true;
+      gestures.haptic();
+      var yrStr = num(new Date(todayMs).getUTCFullYear());
+      var origText = t('brand');
+
+      el.classList.remove('ee-pop');
+      void el.offsetWidth;
+      el.textContent = yrStr;
+      el.classList.add('ee-pop');
+
+      if (!gestures.prefersReducedMotion()) {
+        var rect = el.getBoundingClientRect();
+        var host = document.createElement('div');
+        host.className = 'ee-fx-host';
+        host.setAttribute('aria-hidden', 'true');
+        host.style.left = (rect.left + rect.width / 2).toFixed(1) + 'px';
+        host.style.top = (rect.top + rect.height / 2).toFixed(1) + 'px';
+
+        var palette = ['#e67e22', '#1f6e7a', '#d9485f', '#e8b030', '#2e8b57', '#6c5ce7'];
+        var origins = [
+          { ox: -rect.width * 0.52, oy: 4, baseAng: -145, spread: 70, count: 7, distMin: 30, distMax: 58 },
+          { ox:  rect.width * 0.52, oy: 4, baseAng: -35,  spread: 70, count: 7, distMin: 30, distMax: 58 },
+          { ox:  0,                 oy: 0, baseAng: -90,  spread: 360, count: 10, distMin: 22, distMax: 46 }
+        ];
+
+        for (var g = 0; g < origins.length; g++) {
+          var o = origins[g];
+          /* Left & right mini rocket streaks */
+          if (g < 2) {
+            var trail = document.createElement('span');
+            trail.className = 'ee-rocket ' + (g === 0 ? 'ee-rocket-l' : 'ee-rocket-r');
+            trail.style.setProperty('--ox', o.ox.toFixed(1) + 'px');
+            trail.style.setProperty('--oy', o.oy.toFixed(1) + 'px');
+            host.appendChild(trail);
+          }
+          for (var j = 0; j < o.count; j++) {
+            var sp = document.createElement('span');
+            sp.className = 'ee-spark' + (j % 3 === 0 ? ' ee-star' : '');
+            var angDeg = o.baseAng + ((j / Math.max(1, o.count - 1)) - 0.5) * o.spread + (Math.random() * 14 - 7);
+            var rad = angDeg * Math.PI / 180;
+            var dist = o.distMin + Math.random() * (o.distMax - o.distMin);
+            var tx = Math.cos(rad) * dist;
+            var ty = Math.sin(rad) * dist;
+            sp.style.setProperty('--ox', o.ox.toFixed(1) + 'px');
+            sp.style.setProperty('--oy', o.oy.toFixed(1) + 'px');
+            sp.style.setProperty('--tx', tx.toFixed(1) + 'px');
+            sp.style.setProperty('--ty', ty.toFixed(1) + 'px');
+            sp.style.setProperty('--c', palette[(g * 3 + j) % palette.length]);
+            sp.style.setProperty('--d', ((g === 2 ? 40 : 90) + Math.random() * 70).toFixed(0) + 'ms');
+            host.appendChild(sp);
+          }
+        }
+        document.body.appendChild(host);
+        setTimeout(function () { if (host.parentNode) host.parentNode.removeChild(host); }, 1150);
+      }
+
+      clearTimeout(resetTimer);
+      resetTimer = setTimeout(function () {
+        el.classList.remove('ee-pop');
+        el.classList.add('ee-back');
+        el.textContent = origText;
+        setTimeout(function () {
+          el.classList.remove('ee-back');
+          active = false;
+        }, 280);
+      }, 1650);
+    }
+
+    function cancelHold() {
+      if (holdTimer) {
+        clearTimeout(holdTimer);
+        holdTimer = 0;
+      }
+      el.classList.remove('ee-holding');
+    }
+
+    el.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      cancelHold();
+      el.classList.add('ee-holding');
+      holdTimer = setTimeout(function () {
+        holdTimer = 0;
+        el.classList.remove('ee-holding');
+        launchFireworks();
+      }, 420);
+    });
+    el.addEventListener('pointerup', cancelHold);
+    el.addEventListener('pointercancel', cancelHold);
+    el.addEventListener('pointerleave', cancelHold);
+    el.addEventListener('contextmenu', function (e) { e.preventDefault(); });
   }
 
   /* Smooth rubber-band elastic overscroll on Current Week (#p1) */
@@ -1121,9 +1233,13 @@
       for (var q = 0; q < 7; q++) {
         var ms = start + q * dates.DAY_MS;
         var dom = dates.dayOfMonth(ms);
+        var moIdx = new Date(ms).getUTCMonth();
         var isFirst = dom === 1;
+        var mCls = (moIdx % 2 === 1 ? ' mo-odd' : ' mo-even') +
+          (isFirst && q > 0 ? ' mb-l' : '') +
+          (dom <= 7 ? ' mb-t' : '');
         cellsHtml +=
-          '<span class="c' + (ms < todayMs ? ' p' : (ms === todayMs ? ' t' : '')) + (isFirst ? ' m' : '') + '">' +
+          '<span class="c' + (ms < todayMs ? ' p' : (ms === todayMs ? ' t' : '')) + (isFirst ? ' m' : '') + mCls + '">' +
           lunarDotHtml(ms) +
           (isFirst ? '<small>' + dates.formatMonthShort(ms) + '</small>' : '') +
           num(dom) +
@@ -1171,38 +1287,7 @@
     highlightedBarIndex = -1;
   }
 
-  /* Smoothstep macOS Dock / Time Machine wave magnification on bottom scrubber */
-  var WAVE_SPREAD = 5.5;
-  function applyStripWave(centerFloat) {
-    if (!ui.strip) return;
-    var bars = ui.strip.children;
-    var len = bars.length;
-    if (!len) return;
-    ui.strip.classList.add('wave-on');
-    for (var i = 0; i < len; i++) {
-      var dist = Math.abs(i - centerFloat);
-      if (dist >= WAVE_SPREAD) {
-        if (bars[i].style.getPropertyValue('--wave')) {
-          bars[i].style.removeProperty('--wave');
-        }
-      } else {
-        var u = 1 - dist / WAVE_SPREAD;
-        var w = u * u * (3 - 2 * u);
-        bars[i].style.setProperty('--wave', w.toFixed(3));
-      }
-    }
-  }
-
-  function clearStripWave() {
-    if (!ui.strip) return;
-    ui.strip.classList.remove('wave-on');
-    var bars = ui.strip.children;
-    for (var i = 0; i < bars.length; i++) {
-      if (bars[i].style.getPropertyValue('--wave')) {
-        bars[i].style.removeProperty('--wave');
-      }
-    }
-  }
+  function clearStripWave() {}
 
   function extendContinuousYears() {
     extendFrame = 0;
@@ -1880,47 +1965,59 @@
       if (e.key === 'Escape' && peekState) closePeek();
     });
 
-    /* Desktop hover wave magnification on scrubber strip */
-    ui.strip.addEventListener('pointermove', function (e) {
-      if (e.pointerType !== 'mouse' || scrubIndex >= 0) return;
-      var count = ui.strip.children.length;
-      var rect = ui.strip.getBoundingClientRect();
-      if (!count || rect.width <= 0) return;
-      var exact = ((e.clientX - rect.left) / rect.width) * count - 0.5;
-      applyStripWave(Math.max(0, Math.min(count - 1, exact)));
-    });
-    ui.strip.addEventListener('pointerleave', function () {
-      if (scrubIndex < 0) clearStripWave();
-    });
+    WC.switchTab = switchTab;
 
-    /* Jitter-free wave-magnified scrubber pan */
+    /* Silky-smooth continuous fractional scrubber pan (60fps damped spring, zero row-jump jhatka) */
+    var scrubSpanMin = 0;
+    var scrubSpanMax = 0;
+    var scrubActive = false;
+
+    function runScrubCamera() {
+      scrubCamFrame = 0;
+      if (scrubTargetTop === null || !ui.list) return;
+      var cur = ui.list.scrollTop;
+      var diff = scrubTargetTop - cur;
+      if (Math.abs(diff) < 0.6) {
+        ui.list.scrollTop = scrubTargetTop;
+        if (!scrubActive) scrubTargetTop = null;
+        return;
+      }
+      ui.list.scrollTop = cur + diff * 0.38;
+      scrubCamFrame = requestAnimationFrame(runScrubCamera);
+    }
+
     gestures.pan(ui.strip, {
       now: true,
-      go: function (d) {
+      go: function () {
+        scrubActive = true;
         stripRect = ui.strip.getBoundingClientRect();
-        scrubLastX = d.x;
-        scrubLastT = performance.now();
-        scrubLerp = 0.22;
+        var count = ui.strip ? ui.strip.children.length : 0;
+        var baseIdx = yearStartIdx[stripYear] !== undefined ? yearStartIdx[stripYear] : 0;
+        var firstRow = getRowEl(baseIdx);
+        var lastRow = getRowEl(baseIdx + Math.max(0, count - 1));
+        var maxTop = ui.list ? Math.max(0, ui.list.scrollHeight - ui.list.clientHeight) : 0;
+        scrubSpanMin = firstRow ? Math.max(0, Math.min(maxTop, gestures.centerTop(firstRow, ui.list))) : 0;
+        scrubSpanMax = lastRow ? Math.max(0, Math.min(maxTop, gestures.centerTop(lastRow, ui.list))) : maxTop;
       },
       mv: function (d, e) {
         if (!ui.strip || !ui.list) return;
         var count = ui.strip.children.length;
         var rect = stripRect || ui.strip.getBoundingClientRect();
         if (!count || rect.width <= 0) return;
-        var exactPos = ((e.clientX - rect.left) / rect.width) * count - 0.5;
-        applyStripWave(Math.max(0, Math.min(count - 1, exactPos)));
-        var i = Math.min(count - 1, Math.max(0, Math.floor((e.clientX - rect.left) / rect.width * count)));
-        var nowT = performance.now();
-        var dt = Math.max(1, nowT - scrubLastT);
-        var speed = Math.abs(e.clientX - scrubLastX) / dt;
-        scrubLastX = e.clientX;
-        scrubLastT = nowT;
-        scrubLerp = Math.max(0.20, Math.min(0.46, 0.20 + speed * 0.24));
+
+        var frac = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+        var i = Math.min(count - 1, Math.max(0, Math.floor(frac * count)));
+        var baseIdx = yearStartIdx[stripYear] !== undefined ? yearStartIdx[stripYear] : 0;
+        var gIdx = baseIdx + i;
+
+        /* Continuous fractional scroll target — zero discrete row-step jerks */
+        scrubTargetTop = scrubSpanMin + (scrubSpanMax - scrubSpanMin) * frac;
+        if (!scrubCamFrame) scrubCamFrame = requestAnimationFrame(runScrubCamera);
+
         if (i === scrubIndex) return;
         scrubIndex = i;
         clearTimeout(highlightTimer);
 
-        var gIdx = (yearStartIdx[stripYear] !== undefined ? yearStartIdx[stripYear] : 0) + i;
         if (highlightedBarIndex >= 0 && highlightedBarIndex !== i) {
           if (ui.strip.children[highlightedBarIndex]) ui.strip.children[highlightedBarIndex].classList.remove('h');
         }
@@ -1938,42 +2035,19 @@
 
         var row = getRowEl(gIdx);
         highlightedIndex = gIdx;
-        if (row) {
-          row.classList.add('hl');
-          var rawTop = gestures.centerTop(row, ui.list);
-          var maxTop = Math.max(0, ui.list.scrollHeight - ui.list.clientHeight);
-          scrubTargetTop = Math.max(0, Math.min(maxTop, rawTop));
-          if (gestures.prefersReducedMotion()) {
-            ui.list.scrollTop = scrubTargetTop;
-          } else if (!scrubCamFrame) {
-            (function camTick() {
-              if (scrubTargetTop === null || !ui.list) {
-                scrubCamFrame = 0;
-                return;
-              }
-              var diff = scrubTargetTop - ui.list.scrollTop;
-              if (Math.abs(diff) < 0.75) {
-                ui.list.scrollTop = scrubTargetTop;
-                scrubCamFrame = 0;
-                return;
-              }
-              var distFactor = Math.min(0.16, Math.abs(diff) / 1800);
-              var alpha = Math.min(0.52, scrubLerp + distFactor);
-              ui.list.scrollTop += diff * alpha;
-              scrubCamFrame = requestAnimationFrame(camTick);
-            })();
-          }
-        }
+        if (row) row.classList.add('hl');
       },
       up: function () {
+        scrubActive = false;
         scrubIndex = -1;
         stripRect = null;
-        clearStripWave();
-        if (scrubTargetTop !== null && ui.list) {
-          cancelAnimationFrame(scrubCamFrame);
-          scrubCamFrame = 0;
-          gestures.glide(ui.list, scrubTargetTop, 260);
-          scrubTargetTop = null;
+        if (highlightedIndex >= 0 && ui.list) {
+          var finalRow = getRowEl(highlightedIndex);
+          if (finalRow) {
+            var maxTop = Math.max(0, ui.list.scrollHeight - ui.list.clientHeight);
+            scrubTargetTop = Math.max(0, Math.min(maxTop, gestures.centerTop(finalRow, ui.list)));
+            if (!scrubCamFrame) scrubCamFrame = requestAnimationFrame(runScrubCamera);
+          }
         }
         if (ui.list) ui.list.classList.remove('scrub');
         if (ui.stripTrack) ui.stripTrack.classList.remove('scrubbing');
@@ -1981,7 +2055,7 @@
         if (highlightedBarIndex >= 0 && ui.strip && ui.strip.children[highlightedBarIndex]) {
           ui.strip.children[highlightedBarIndex].classList.remove('h');
         }
-        highlightTimer = setTimeout(clearScrubHighlight, 900);
+        highlightTimer = setTimeout(clearScrubHighlight, 750);
       }
     });
 
