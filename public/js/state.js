@@ -16,7 +16,7 @@
   var VALID_LANGS = ['en', 'hi'];
   var VALID_NUMERALS = ['devanagari', 'roman'];
   var VALID_TERMS = ['indian', 'standard'];
-  var VALID_MONTH_PALETTES = ['stone', 'sage', 'sky', 'season'];
+  var VALID_MONTH_PALETTES = ['season', 'stone', 'sage', 'dusk'];
 
   var saveTimer = 0;
   var onSaveError = null;
@@ -116,6 +116,7 @@
     if (VALID_HEMI.indexOf(target.hemi) < 0) target.hemi = 'in';
     target.lunar = target.lunar === 0 || target.lunar === false ? 0 : 1;
     target.monthHighlight = target.monthHighlight === 1 || target.monthHighlight === true || target.monthHighlight === '1' ? 1 : 0;
+    if (target.monthPalette === 'sky') target.monthPalette = 'dusk';
     if (VALID_MONTH_PALETTES.indexOf(target.monthPalette) < 0) target.monthPalette = 'stone';
     target.guideDone = target.guideDone === 1 || target.guideDone === true ? 1 : 0;
   }
@@ -309,8 +310,9 @@
       out.monthHighlight = (parsed.monthHighlight === 1 || parsed.monthHighlight === true || parsed.monthHighlight === '1') ? 1 : 0;
       count++;
     }
-    if (VALID_MONTH_PALETTES.indexOf(parsed.monthPalette) >= 0) {
-      out.monthPalette = parsed.monthPalette;
+    var rawMp = parsed.monthPalette === 'sky' ? 'dusk' : parsed.monthPalette;
+    if (VALID_MONTH_PALETTES.indexOf(rawMp) >= 0) {
+      out.monthPalette = rawMp;
       count++;
     }
     if (parsed.mode === 'iso' || parsed.mode === 'jan1') { out.mode = parsed.mode; count++; }

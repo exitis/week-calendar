@@ -144,6 +144,7 @@
         syncSlideFade(datesEl, dir, 10);
       }
 
+      if (WC.rhythmDetail && WC.rhythmDetail.closeActive) WC.rhythmDetail.closeActive(true);
       if (rhythmEl) {
         var mMain = '', mSub = '', mKind = 'waxing', mBadge = '';
         var mIllum = null;

@@ -88,9 +88,9 @@
       {
         tab: 1,
         openSeason: true,
-        sel: '#p1 .rh-svg-wrap',
-        pad: 8,
-        radius: 160,
+        sel: '#p1 .rh-drawer-card',
+        pad: 6,
+        radius: 18,
         prefer: 'bottom',
         title: t('wt4Title'),
         desc: t('wt4Desc'),
