@@ -1,10 +1,10 @@
 /*
  Rhythm Detail Lens + Crafted App Opening Splash Controller
  - Tactile geometric brand-mark opening choreography (icon.svg week-bars + today-dot)
- - Borderless atmospheric Season & Real-Moon wheels with connected tile-origin transitions
+ - Borderless atmospheric Season & Real-Moon wheels with non-blocking translucent veil
  - Smooth rAF spring-eased rotation & damped scrubbing on both wheels
- - Medium poised Real Moon (R=50) + universal Purnima (gold) / Amavasya (dark) cardinal nodes
- - 100% synced with WC.dates.getRitusForYear, WC.colors.weekColor, and WC.lunar
+ - Consistent season naming (zero top-vs-center mismatch) & zero bottom indicator dots
+ - Full English (Indian/Standard) & pure Devanagari Hindi localization via WC.i18n
 */
 (function (global) {
   'use strict';
@@ -18,15 +18,6 @@
   var TWO_PI = Math.PI * 2;
   var SYNODIC = 29.530588853;
   var DAY_MS = 86400000;
-  var MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  var TITHI_NAMES = [
-    'Pratipada', 'Dwitiya', 'Tritiya', 'Chaturthi', 'Panchami',
-    'Shashthi', 'Saptami', 'Ashtami', 'Navami', 'Dashami',
-    'Ekadashi', 'Dwadashi', 'Trayodashi', 'Chaturdashi', 'Purnima',
-    'Pratipada', 'Dwitiya', 'Tritiya', 'Chaturthi', 'Panchami',
-    'Shashthi', 'Saptami', 'Ashtami', 'Navami', 'Dashami',
-    'Ekadashi', 'Dwadashi', 'Trayodashi', 'Chaturdashi', 'Amavasya'
-  ];
 
   var activeLens = null;
   var prevFocus = null;
@@ -90,8 +81,7 @@
   }
 
   function shortestAngleDelta(fromDeg, toDeg) {
-    var d = ((toDeg - fromDeg + 540) % 360) - 180;
-    return d;
+    return ((toDeg - fromDeg + 540) % 360) - 180;
   }
 
   function polar(cx, cy, r, degFromTop) {
@@ -131,20 +121,21 @@
   }
 
   function doy0ToShortDate(y, doy0) {
-    var dt = new Date(Date.UTC(y, 0, 1 + doy0));
-    return dt.getUTCDate() + ' ' + MONTHS_SHORT[dt.getUTCMonth()];
+    var ms = Date.UTC(y, 0, 1 + doy0);
+    return dates && dates.formatShortDate ? dates.formatShortDate(ms) : String(doy0 + 1);
   }
 
   function msToShortDate(ms) {
     var dt = new Date(ms);
-    return dt.getDate() + ' ' + MONTHS_SHORT[dt.getMonth()];
+    var utcMs = Date.UTC(dt.getFullYear(), dt.getMonth(), dt.getDate());
+    return dates && dates.formatShortDate ? dates.formatShortDate(utcMs) : '';
   }
 
   function dateToDoy0(y, m, d) {
     return Math.floor((Date.UTC(y, m, d) - Date.UTC(y, 0, 1)) / DAY_MS);
   }
 
-  /* ── Custom Minimalist Geometric Season Icons (24×24) ─────────────────── */
+  /* ── Custom Minimalist Geometric Season Icons (24×24, synced with WC.icons) ── */
   function buildSeasonIcon(iconKey, color) {
     var g = svgEl('g', {
       fill: 'none',
@@ -153,82 +144,16 @@
       'stroke-linecap': 'round',
       'stroke-linejoin': 'round'
     });
-
-    if (iconKey === 'vasanta' || iconKey === 'spring') {
-      var petals = [0, 72, 144, 216, 288];
-      for (var i = 0; i < petals.length; i++) {
-        var pt = polar(12, 12, 4.6, petals[i]);
-        g.appendChild(svgEl('circle', {
-          cx: pt.x.toFixed(2), cy: pt.y.toFixed(2), r: '3.1',
-          fill: color, 'fill-opacity': '0.16', stroke: color, 'stroke-width': '1.5'
-        }));
-      }
-      g.appendChild(svgEl('circle', { cx: '12', cy: '12', r: '2.1', fill: color, stroke: 'none' }));
+    if (WC.icons && WC.icons.seasonIconInner) {
+      g.innerHTML = WC.icons.seasonIconInner(iconKey, color);
       return g;
     }
-
-    if (iconKey === 'grishma' || iconKey === 'summer') {
-      g.appendChild(svgEl('circle', {
-        cx: '12', cy: '12', r: '4.4',
-        fill: color, 'fill-opacity': '0.18', stroke: color, 'stroke-width': '1.75'
-      }));
-      for (var r = 0; r < 8; r++) {
-        var a = polar(12, 12, 7.2, r * 45);
-        var b = polar(12, 12, 9.7, r * 45);
-        g.appendChild(svgEl('line', {
-          x1: a.x.toFixed(2), y1: a.y.toFixed(2),
-          x2: b.x.toFixed(2), y2: b.y.toFixed(2)
-        }));
-      }
-      return g;
-    }
-
-    if (iconKey === 'varsha') {
-      g.appendChild(svgEl('path', {
-        d: 'M7.5 14.2h9.2a3.3 3.3 0 0 0 .4-6.56A4.8 4.8 0 0 0 7.7 6.8a3.6 3.6 0 0 0-.2 7.4Z',
-        fill: color, 'fill-opacity': '0.16'
-      }));
-      g.appendChild(svgEl('line', { x1: '8.4', y1: '17.2', x2: '7.4', y2: '19.8' }));
-      g.appendChild(svgEl('line', { x1: '12.4', y1: '17.2', x2: '11.4', y2: '19.8' }));
-      g.appendChild(svgEl('line', { x1: '16.4', y1: '17.2', x2: '15.4', y2: '19.8' }));
-      return g;
-    }
-
-    if (iconKey === 'sharad' || iconKey === 'autumn') {
-      g.appendChild(svgEl('path', {
-        d: 'M18.6 5.4c-5.8.2-10.4 3.1-11.9 8.7-.6 2.1.4 3.8 2.5 3.3 5.6-1.4 8.9-5.8 9.4-12Z',
-        fill: color, 'fill-opacity': '0.16'
-      }));
-      g.appendChild(svgEl('path', { d: 'M5.4 18.6c2.6-2.7 6.1-6.1 10.6-10.6' }));
-      return g;
-    }
-
-    if (iconKey === 'hemanta') {
-      g.appendChild(svgEl('path', {
-        d: 'M12 3.8C12 3.8 6.4 10.4 6.4 14.3a5.6 5.6 0 0 0 11.2 0C17.6 10.4 12 3.8 12 3.8Z',
-        fill: color, 'fill-opacity': '0.16'
-      }));
-      g.appendChild(svgEl('path', { d: 'M9.8 14.6a2.3 2.3 0 0 0 2.3 2.2', 'stroke-width': '1.5' }));
-      return g;
-    }
-
-    for (var s = 0; s < 3; s++) {
-      var p1 = polar(12, 12, 8.2, s * 60);
-      var p2 = polar(12, 12, 8.2, s * 60 + 180);
-      g.appendChild(svgEl('line', {
-        x1: p1.x.toFixed(2), y1: p1.y.toFixed(2),
-        x2: p2.x.toFixed(2), y2: p2.y.toFixed(2)
-      }));
-    }
-    g.appendChild(svgEl('circle', {
-      cx: '12', cy: '12', r: '2.3',
-      fill: color, 'fill-opacity': '0.24', stroke: color, 'stroke-width': '1.5'
-    }));
     return g;
   }
 
-  /* ── 2. Season Segments (100% Synced with WC.dates.getRitusForYear & WC.colors) ─ */
+  /* ── 2. Season Segments (100% Synced with WC.dates.getRitusForYear, WC.colors & WC.i18n) ─ */
   function buildSeasonSegments(hemiPref, year, dark) {
+    var i18n = WC.i18n;
     var totalDays = daysInYear(year);
     var isIndia = dates && dates.isIndiaModel ? dates.isIndiaModel(hemiPref) : (hemiPref === 'in');
     var isSouth = dates && dates.isSouthern ? dates.isSouthern(hemiPref) : (hemiPref === 's');
@@ -237,30 +162,32 @@
     if (isIndia) {
       var ritus = (dates && dates.getRitusForYear) ? dates.getRitusForYear(year) : [];
       for (var i = 0; i < ritus.length; i++) {
+        var rk = ritus[i].key || ritus[i].name.toLowerCase();
+        var locName = i18n ? i18n.seasonName(rk) : ritus[i].name;
         specs.push({
-          key: ritus[i].name.toLowerCase() + (ritus[i].mergeInto != null ? '2' : ''),
-          iconKey: ritus[i].name.toLowerCase(),
-          name: ritus[i].name,
-          desc: ritus[i].desc || '',
+          key: rk + (ritus[i].mergeInto != null ? '2' : ''),
+          iconKey: rk,
+          name: locName,
           startDoy: ritus[i].startDoy,
           endDoy: ritus[i].endDoy,
           mergeInto: ritus[i].mergeInto
         });
       }
     } else {
-      var names = isSouth
-        ? ['Summer', 'Autumn', 'Winter', 'Spring']
-        : ['Winter', 'Spring', 'Summer', 'Autumn'];
+      var keys = isSouth
+        ? ['summer', 'autumn', 'winter', 'spring']
+        : ['winter', 'spring', 'summer', 'autumn'];
       var dMar20 = dateToDoy0(year, 2, 20);
       var dJun21 = dateToDoy0(year, 5, 21);
       var dSep22 = dateToDoy0(year, 8, 22);
       var dDec21 = dateToDoy0(year, 11, 21);
+      var sName = function (k) { return i18n ? i18n.seasonName(k) : (k.charAt(0).toUpperCase() + k.slice(1)); };
       specs = [
-        { key: names[0].toLowerCase(),       iconKey: names[0].toLowerCase(), name: names[0], desc: names[0], startDoy: 0,      endDoy: dMar20 - 1 },
-        { key: names[1].toLowerCase(),       iconKey: names[1].toLowerCase(), name: names[1], desc: names[1], startDoy: dMar20, endDoy: dJun21 - 1 },
-        { key: names[2].toLowerCase(),       iconKey: names[2].toLowerCase(), name: names[2], desc: names[2], startDoy: dJun21, endDoy: dSep22 - 1 },
-        { key: names[3].toLowerCase(),       iconKey: names[3].toLowerCase(), name: names[3], desc: names[3], startDoy: dSep22, endDoy: dDec21 - 1 },
-        { key: names[0].toLowerCase() + '2', iconKey: names[0].toLowerCase(), name: names[0], desc: names[0], startDoy: dDec21, endDoy: totalDays - 1, mergeInto: 0 }
+        { key: keys[0],       iconKey: keys[0], name: sName(keys[0]), startDoy: 0,      endDoy: dMar20 - 1 },
+        { key: keys[1],       iconKey: keys[1], name: sName(keys[1]), startDoy: dMar20, endDoy: dJun21 - 1 },
+        { key: keys[2],       iconKey: keys[2], name: sName(keys[2]), startDoy: dJun21, endDoy: dSep22 - 1 },
+        { key: keys[3],       iconKey: keys[3], name: sName(keys[3]), startDoy: dSep22, endDoy: dDec21 - 1 },
+        { key: keys[0] + '2', iconKey: keys[0], name: sName(keys[0]), startDoy: dDec21, endDoy: totalDays - 1, mergeInto: 0 }
       ];
     }
 
@@ -278,7 +205,6 @@
         key: s.key,
         iconKey: s.iconKey,
         name: s.name,
-        desc: s.desc || s.name,
         color: col,
         startDoy: s.startDoy,
         endDoy: s.endDoy,
@@ -340,15 +266,16 @@
   }
 
   function phaseToTithiLabel(phase) {
+    var i18n = WC.i18n;
     var p = ((phase % 1) + 1) % 1;
     var idx = clamp(Math.floor(p * 30), 0, 29);
-    if (idx === 14 || Math.abs(p - 0.5) < 0.018) return { label: 'Purnima', tithi: 15 };
-    if (idx === 29 || p < 0.018 || p > 0.982) return { label: 'Amavasya', tithi: 30 };
-    var paksha = idx < 15 ? 'Shukla' : 'Krishna';
-    return { label: paksha + ' ' + TITHI_NAMES[idx], tithi: idx + 1 };
+    var isFull = idx === 14 || Math.abs(p - 0.5) < 0.018;
+    var isNew = idx === 29 || p < 0.018 || p > 0.982;
+    var tithi = isFull ? 15 : (isNew ? 30 : idx + 1);
+    var lbl = i18n ? i18n.tithiLabel(idx, isFull, isNew) : (isFull ? 'Purnima' : (isNew ? 'Amavasya' : 'Tithi ' + tithi));
+    return { label: lbl, tithi: tithi };
   }
 
-  /* Universal Cardinal Mini-Moon: Purnima = radiant gold, Amavasya = dark shadowed disc */
   function buildMiniMoonIcon(cx, cy, r, kind) {
     var g = svgEl('g', { 'class': 'rh-cardinal-icon' });
     if (kind === 'full') {
@@ -381,7 +308,6 @@
     return { deg: deg, dist: dist };
   }
 
-  /* Smooth shortest-arc rAF angle animator for silky taps & damped dragging */
   function createAngleDriver(initialDeg, onTick) {
     var curDeg = ((initialDeg % 360) + 360) % 360;
     var frame = 0;
@@ -432,9 +358,13 @@
   }
 
   /* ═════════════════════════════════════════════════════════════════════════
-     SEASON WHEEL — Borderless Floating Dial with Dynamic Radial Arc Lift
+     SEASON WHEEL — Borderless Floating Dial (Consistent Naming, Zero Bottom Dots)
      ═════════════════════════════════════════════════════════════════════════ */
   function buildSeasonCard(opts, lensEl) {
+    var i18n = WC.i18n;
+    var t = i18n.t;
+    var num = i18n.num;
+
     var rawAnchor = opts.anchorMs || Date.now();
     var nowUtc = dates && dates.todayUtcMs ? dates.todayUtcMs() : Date.now();
     var anchorUtc = (Math.abs(nowUtc - rawAnchor) < 6 * DAY_MS) ? nowUtc : rawAnchor;
@@ -454,14 +384,14 @@
 
     var hero = htmlEl('div', 'rh-hero-readout');
     var heroRow = htmlEl('div', 'rh-hero-row');
-    var heroDot = htmlEl('span', 'rh-hero-dot');
+    var heroIcon = htmlEl('span', 'rh-hero-ico');
     var heroTitle = htmlEl('span', 'rh-hero-title');
-    heroRow.appendChild(heroDot);
+    heroRow.appendChild(heroIcon);
     heroRow.appendChild(heroTitle);
 
     var heroSubRow = htmlEl('div', 'rh-hero-sub-row');
     var heroSub = htmlEl('span', 'rh-hero-sub');
-    var resetBtn = htmlEl('button', 'rh-reset-pill', 'Today');
+    var resetBtn = htmlEl('button', 'rh-reset-pill', t('today'));
     resetBtn.type = 'button';
     resetBtn.hidden = true;
     heroSubRow.appendChild(heroSub);
@@ -480,7 +410,7 @@
       viewBox: '0 0 280 280',
       'class': 'rh-wheel rh-wheel--interactive',
       role: 'slider',
-      'aria-label': 'Season wheel — drag or tap to explore seasons',
+      'aria-label': t('seasonSliderAria'),
       'aria-valuemin': '1',
       'aria-valuemax': String(totalDays),
       'aria-valuenow': String(liveDoy0 + 1),
@@ -501,12 +431,7 @@
       }));
     }
 
-    var compass = [
-      { lbl: 'JAN', deg: 0 },
-      { lbl: 'APR', deg: 90 },
-      { lbl: 'JUL', deg: 180 },
-      { lbl: 'OCT', deg: 270 }
-    ];
+    var compass = i18n.compassLabels();
     for (var c = 0; c < compass.length; c++) {
       var cp = polar(CX, CY, R_COMPASS, compass[c].deg);
       var ct = svgEl('text', {
@@ -542,24 +467,18 @@
       arcEls.push({ el: pathEl, seg: seg });
     }
 
-    // Poised visual center: 40px geometric icon + quiet sub-label + countdown
+    /* Clean visual center: crisp 44px geometric Season Icon + quiet countdown/date cue (no conflicting text!) */
     var centerGroup = svgEl('g', { 'class': 'rh-season-center' });
     var iconHost = svgEl('g', {
-      transform: 'translate(120, 102) scale(1.68)',
+      transform: 'translate(118, 106) scale(1.84)',
       'class': 'rh-season-icon-host'
     });
-    var centerDesc = svgEl('text', {
-      x: CX, y: 158,
-      'text-anchor': 'middle',
-      'class': 'rh-center-desc'
-    });
     var centerCue = svgEl('text', {
-      x: CX, y: 175,
+      x: CX, y: 169,
       'text-anchor': 'middle',
       'class': 'rh-center-cue'
     });
     centerGroup.appendChild(iconHost);
-    centerGroup.appendChild(centerDesc);
     centerGroup.appendChild(centerCue);
     svg.appendChild(centerGroup);
 
@@ -581,27 +500,6 @@
 
     svgWrap.appendChild(svg);
     plate.appendChild(svgWrap);
-
-    var foot = htmlEl('div', 'rh-float-foot');
-    var dotsWrap = htmlEl('div', 'rh-season-dots');
-    var dotBtns = [];
-    for (var d = 0; d < logical.length; d++) {
-      (function (lSeg) {
-        var dot = htmlEl('button', 'rh-s-dot');
-        dot.type = 'button';
-        dot.setAttribute('aria-label', lSeg.name);
-        dot.style.setProperty('--dot-c', lSeg.color);
-        dot.addEventListener('click', function () {
-          tickHaptic();
-          previewState = true;
-          driver.glideTo(lSeg.midDeg, 320);
-        });
-        dotsWrap.appendChild(dot);
-        dotBtns.push({ btn: dot, seg: lSeg });
-      })(logical[d]);
-    }
-    foot.appendChild(dotsWrap);
-    plate.appendChild(foot);
 
     var currentLogicalIdx = -1;
     var lastIconKey = '';
@@ -645,30 +543,26 @@
         lastIconKey = lSeg.iconKey + ':' + lSeg.color;
         while (iconHost.firstChild) iconHost.removeChild(iconHost.firstChild);
         iconHost.appendChild(buildSeasonIcon(lSeg.iconKey, lSeg.color));
+        heroIcon.innerHTML = WC.icons ? WC.icons.seasonSvg(lSeg.iconKey, lSeg.color, 20) : '';
       }
 
       heroTitle.textContent = lSeg.name;
       heroSub.textContent = previewState
         ? (doy0ToShortDate(year, doy0) + ' · ' + lSeg.rangeLabel)
-        : (lSeg.rangeLabel + ' · ' + year);
-
-      for (var b = 0; b < dotBtns.length; b++) {
-        dotBtns[b].btn.classList.toggle('is-active', dotBtns[b].seg.logicalIdx === seg.logicalIdx);
-      }
+        : (lSeg.rangeLabel + ' · ' + num(year));
 
       resetBtn.hidden = !previewState;
       todayAnchor.style.opacity = previewState ? '0.85' : '0';
       svg.setAttribute('aria-valuenow', String(doy0 + 1));
 
-      centerDesc.textContent = lSeg.desc;
       if (previewState) {
         centerCue.textContent = doy0ToShortDate(year, doy0);
       } else if (dates && dates.seasonInfo) {
         var info = dates.seasonInfo(anchorUtc, hemi);
-        centerCue.textContent = info.daysUntil + 'd → ' + info.nextEvent;
+        centerCue.textContent = t('daysArrow', { d: info.daysUntil, next: info.nextEvent });
       } else {
         var nextIdx = (logical.indexOf(lSeg) + 1) % logical.length;
-        centerCue.textContent = (seg.endDoy - liveDoy0 + 1) + 'd → ' + logical[nextIdx].name;
+        centerCue.textContent = t('daysArrow', { d: seg.endDoy - liveDoy0 + 1, next: logical[nextIdx].name });
       }
     }
 
@@ -732,6 +626,10 @@
      REAL-MOON WHEEL — Medium Poised Lunar Sphere & Smooth Living Orbit
      ═════════════════════════════════════════════════════════════════════════ */
   function buildMoonCard(opts, lensEl) {
+    var i18n = WC.i18n;
+    var t = i18n.t;
+    var num = i18n.num;
+
     var rawAnchor = opts.anchorMs || Date.now();
     var nowMs = Date.now();
     var isCurrent = Math.abs(nowMs - rawAnchor) < 6 * DAY_MS;
@@ -758,7 +656,7 @@
 
     var heroSubRow = htmlEl('div', 'rh-hero-sub-row');
     var heroSub = htmlEl('span', 'rh-hero-sub');
-    var resetBtn = htmlEl('button', 'rh-reset-pill', 'Today');
+    var resetBtn = htmlEl('button', 'rh-reset-pill', t('today'));
     resetBtn.type = 'button';
     resetBtn.hidden = true;
     heroSubRow.appendChild(heroSub);
@@ -768,7 +666,6 @@
     hero.appendChild(heroSubRow);
     plate.appendChild(hero);
 
-    // Medium poised Real Moon (R=50) with generous breathing space to R_ORBIT=96 & R_CARD=122
     var CX = 140, CY = 140, R_ORBIT = 96, R_CARD = 122, R_WELL = 53, R_MOON = 50;
     var clipId = uid('rh-moon-clip');
     var blurId = uid('rh-moon-term-blur');
@@ -779,7 +676,7 @@
       viewBox: '0 0 280 280',
       'class': 'rh-wheel rh-wheel--interactive',
       role: 'slider',
-      'aria-label': 'Moon phase wheel — drag or tap to explore the lunar cycle',
+      'aria-label': t('moonSliderAria'),
       'aria-valuemin': '0',
       'aria-valuemax': '100',
       'aria-valuenow': String(Math.round(livePhase * 100)),
@@ -804,11 +701,11 @@
 
     svg.appendChild(svgEl('circle', { cx: CX, cy: CY, r: R_ORBIT, 'class': 'rh-moon-orbit' }));
 
-    for (var t = 0; t < 30; t++) {
-      var tp = polar(CX, CY, R_ORBIT, (t / 30) * 360);
+    for (var ti = 0; ti < 30; ti++) {
+      var tp = polar(CX, CY, R_ORBIT, (ti / 30) * 360);
       svg.appendChild(svgEl('circle', {
         cx: tp.x.toFixed(2), cy: tp.y.toFixed(2),
-        r: (t % 5 === 0) ? '1.7' : '1.05',
+        r: (ti % 5 === 0) ? '1.7' : '1.05',
         'class': 'rh-tithi-dot'
       }));
     }
@@ -845,10 +742,10 @@
     svg.appendChild(sphereGroup);
 
     var cardinals = [
-      { kind: 'new',   deg: 0,   phase: 0.0,  label: 'Amavasya' },
-      { kind: 'first', deg: 90,  phase: 0.25, label: 'First Quarter' },
-      { kind: 'full',  deg: 180, phase: 0.50, label: 'Purnima' },
-      { kind: 'last',  deg: 270, phase: 0.75, label: 'Last Quarter' }
+      { kind: 'new',   deg: 0,   phase: 0.0,  label: i18n.newMoonName() },
+      { kind: 'first', deg: 90,  phase: 0.25, label: t('firstQuarter') },
+      { kind: 'full',  deg: 180, phase: 0.50, label: i18n.fullMoonName() },
+      { kind: 'last',  deg: 270, phase: 0.75, label: t('lastQuarter') }
     ];
     var cardEls = [];
     for (var ci = 0; ci < cardinals.length; ci++) {
@@ -934,30 +831,31 @@
         : phaseToTithiLabel(p);
 
       heroTitle.textContent = tInfo.label;
-      heroSub.textContent = illumPct + '% lit';
+      heroSub.textContent = t('litPct', { n: illumPct });
       resetBtn.hidden = !previewState;
       todayAnchor.style.opacity = previewState ? '0.85' : '0';
       svg.setAttribute('aria-valuenow', String(Math.round(p * 100)));
 
+      var unit = i18n.tithiUnit();
       if (previewState) {
         var deltaPhase = p - livePhase;
         if (deltaPhase > 0.5) deltaPhase -= 1;
         if (deltaPhase < -0.5) deltaPhase += 1;
-        quietFoot.textContent = 'Tithi ' + tInfo.tithi + ' · ' + msToShortDate(anchorMs + deltaPhase * SYNODIC * DAY_MS);
+        quietFoot.textContent = unit + ' ' + num(tInfo.tithi) + ' · ' + msToShortDate(anchorMs + deltaPhase * SYNODIC * DAY_MS);
       } else {
         var distFull = ((0.5 - p + 1) % 1) * SYNODIC;
         var distNew = ((1.0 - p) % 1) * SYNODIC;
         var nextStr;
         if (Math.abs(p - 0.5) < 0.035) {
-          nextStr = Math.round(distNew) + 'd → Amavasya';
+          nextStr = t('daysArrow', { d: Math.round(distNew), next: i18n.newMoonName() });
         } else if (p < 0.035 || p > 0.965) {
-          nextStr = Math.round(distFull) + 'd → Purnima';
+          nextStr = t('daysArrow', { d: Math.round(distFull), next: i18n.fullMoonName() });
         } else if (distFull < distNew) {
-          nextStr = Math.max(1, Math.round(distFull)) + 'd → Purnima';
+          nextStr = t('daysArrow', { d: Math.max(1, Math.round(distFull)), next: i18n.fullMoonName() });
         } else {
-          nextStr = Math.max(1, Math.round(distNew)) + 'd → Amavasya';
+          nextStr = t('daysArrow', { d: Math.max(1, Math.round(distNew)), next: i18n.newMoonName() });
         }
-        quietFoot.textContent = 'Tithi ' + tInfo.tithi + ' · ' + nextStr;
+        quietFoot.textContent = unit + ' ' + num(tInfo.tithi) + ' · ' + nextStr;
       }
     }
 
@@ -1049,23 +947,24 @@
   }
 
   function openLens(kind, opts, triggerEl) {
+    var i18n = WC.i18n;
+    var t = i18n.t;
     if (activeLens) closeActive();
     prevFocus = triggerEl || document.activeElement;
 
     var lens = htmlEl('div', 'rh-lens');
     lens.setAttribute('role', 'dialog');
     lens.setAttribute('aria-modal', 'true');
-    lens.setAttribute('aria-label', kind === 'season' ? 'Season wheel' : 'Moon phase wheel');
+    lens.setAttribute('aria-label', kind === 'season' ? t('seasonWheelAria') : t('moonWheelAria'));
 
     var bg = htmlEl('div', 'rh-lens-bg');
     var dismiss = htmlEl('button', 'rh-lens-dismiss');
     dismiss.type = 'button';
-    dismiss.setAttribute('aria-label', 'Dismiss');
+    dismiss.setAttribute('aria-label', t('dismiss'));
     dismiss.addEventListener('click', closeActive);
 
     var floatWrap = htmlEl('div', 'rh-lens-float');
 
-    /* Compute subtle directional origin vector from the tapped Season/Moon tile */
     if (triggerEl && typeof triggerEl.getBoundingClientRect === 'function') {
       var r = triggerEl.getBoundingClientRect();
       var vw = window.innerWidth || 390;
@@ -1076,7 +975,7 @@
       floatWrap.style.setProperty('--origin-y', dy.toFixed(1) + 'px');
     }
 
-    var card = (kind === 'season') ? buildSeasonCard(opts, lens) : buildMoonCard(opts, lens);
+    var card = (kind === 'season') ? buildSeasonCard(opts || {}, lens) : buildMoonCard(opts || {}, lens);
     lens._stopDriver = card._stopDriver;
     floatWrap.appendChild(card);
 
@@ -1122,6 +1021,7 @@
     var tiles = container.querySelectorAll('.rt-tile[data-rt]');
     for (var i = 0; i < tiles.length; i++) {
       (function (tile) {
+        tile._rhOpts = opts || {};
         if (tile._rhBound) return;
         tile._rhBound = true;
         tile.addEventListener('click', function (ev) {
@@ -1130,7 +1030,7 @@
           var kind = tile.getAttribute('data-rt');
           if (kind === 'season' || kind === 'moon') {
             tickHaptic();
-            openLens(kind, opts || {}, tile);
+            openLens(kind, tile._rhOpts || {}, tile);
           }
         });
       })(tiles[i]);

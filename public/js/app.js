@@ -1,8 +1,9 @@
 /*
  Main application coordinator for Week Calendar.
  Mounts the shell once, tracks visible Month + Season in O(log N) without truncation,
- drives a single jitter-free floating scrubber HUD + Monday-aligned highlight badge,
- and registers the offline Service Worker.
+ drives a smoothstep wave-magnified scrubber HUD + Monday-aligned highlight badge,
+ elastic overscroll on Current Week, custom 3-star ratings, unified Season SVG icons,
+ and full English/Hindi localization.
 */
 (function (root) {
   'use strict';
@@ -13,17 +14,17 @@
   var colors = WC.colors;
   var store = WC.state;
   var gestures = WC.gestures;
+  var i18n = WC.i18n;
+  var icons = WC.icons;
   var S = store.data;
 
   var appEl = document.getElementById('app');
   var toastEl = document.getElementById('toast');
   var darkQuery = matchMedia('(prefers-color-scheme: dark)');
 
-  var RATING_NAMES = ['', 'Rough', 'Okay', 'Strong'];
   var EASE = 'cubic-bezier(.2,0,0,1)';
   var DUR_MED = 300;
-  var DUR_LONG = 400;
-  var DUR_SCRUB = 280;
+  var DUR_LONG = 360;
 
   var todayMs = dates.todayUtcMs();
   var viewYear = null;
@@ -64,6 +65,14 @@
 
   var ui = {};
 
+  function t(key, vars) {
+    return i18n ? i18n.t(key, vars) : key;
+  }
+
+  function num(val) {
+    return i18n ? i18n.num(val) : String(val);
+  }
+
   function escapeHtml(str) {
     return String(str).replace(/[&<>"]/g, function (ch) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch];
@@ -76,7 +85,6 @@
 
   function sanitizeNode(node, out) {
     if (node.nodeType === 3) {
-      /* Replace contenteditable NBSP (\u00A0) with regular space so innerHTML never emits &nbsp; spam */
       var txt = (node.nodeValue || '').replace(/\u00A0/g, ' ');
       if (txt) out.appendChild(document.createTextNode(txt));
       return;
@@ -93,13 +101,10 @@
     }
   }
 
-  /* Idempotent DOM-based HTML sanitizer: zero double-escaping of &amp;/&nbsp;, auto-heals legacy chains */
   function sanitizeNoteHtml(raw) {
     if (!raw) return '';
     var src = String(raw);
-    /* Auto-heal any double-escaped entity chains from older versions (&amp;amp;nbsp; -> &nbsp;) */
     src = src.replace(/&amp;(?:amp;)*(nbsp|amp|lt|gt|quot);/gi, '&$1;');
-    /* Convert literal newlines in legacy plain-text notes only when no HTML tags exist */
     if (src.indexOf('<') === -1 && src.indexOf('\n') !== -1) {
       src = src.replace(/\r?\n/g, '<br>');
     }
@@ -130,7 +135,6 @@
     return textFromCleanHtml(sanitizeNoteHtml(raw));
   }
 
-  /* Trim excess characters from a contenteditable element while preserving b/i/s/ul/ol formatting */
   function truncateElementToPlainLength(rootEl, maxChars) {
     var remaining = maxChars;
     function walk(node) {
@@ -174,8 +178,8 @@
 
   function formatNoteStatus(plain, isSaving) {
     var len = plain.length;
-    var stateTxt = len ? (isSaving ? 'Saving…' : 'Saved') : 'Auto-saves';
-    if (len >= 1000) return len.toLocaleString() + ' / ' + MAX_NOTE_CHARS.toLocaleString() + ' · ' + stateTxt;
+    var stateTxt = len ? (isSaving ? t('saving') : t('saved')) : t('autoSaves');
+    if (len >= 1000) return num(len.toLocaleString()) + ' / ' + num(MAX_NOTE_CHARS.toLocaleString()) + ' · ' + stateTxt;
     return stateTxt;
   }
 
@@ -191,13 +195,13 @@
     var plain = textFromCleanHtml(htmlVal);
     return (
       '<div class="note-card">' +
-        '<div class="note-tb" role="toolbar" aria-label="Note formatting">' +
-          '<button type="button" class="fmt-btn" data-cmd="bold" aria-label="Bold" title="Bold"><b>B</b></button>' +
-          '<button type="button" class="fmt-btn" data-cmd="italic" aria-label="Italic" title="Italic"><i>I</i></button>' +
-          '<button type="button" class="fmt-btn" data-cmd="strikeThrough" aria-label="Strikethrough" title="Strikethrough"><s>S</s></button>' +
-          '<button type="button" class="fmt-btn" data-cmd="insertUnorderedList" aria-label="Bullet list" title="Bullet list">' + ICON_LIST + '</button>' +
-          '<button type="button" class="fmt-btn" data-cmd="insertOrderedList" aria-label="Numbered list" title="Numbered list">' + ICON_OL + '</button>' +
-          '<span class="note-stat' + (plain.length >= 9000 ? ' warn' : '') + '" id="' + id + '-st" aria-live="polite">' + formatNoteStatus(plain, false) + '</span>' +
+        '<div class="note-tb" role="toolbar" aria-label="' + escapeHtml(t('noteFmt')) + '">' +
+          '<button type="button" class="fmt-btn" data-cmd="bold" aria-label="' + escapeHtml(t('bold')) + '" title="' + escapeHtml(t('bold')) + '"><b>B</b></button>' +
+          '<button type="button" class="fmt-btn" data-cmd="italic" aria-label="' + escapeHtml(t('italic')) + '" title="' + escapeHtml(t('italic')) + '"><i>I</i></button>' +
+          '<button type="button" class="fmt-btn" data-cmd="strikeThrough" aria-label="' + escapeHtml(t('strike')) + '" title="' + escapeHtml(t('strike')) + '"><s>S</s></button>' +
+          '<button type="button" class="fmt-btn" data-cmd="insertUnorderedList" aria-label="' + escapeHtml(t('bulletList')) + '" title="' + escapeHtml(t('bulletList')) + '">' + ICON_LIST + '</button>' +
+          '<button type="button" class="fmt-btn" data-cmd="insertOrderedList" aria-label="' + escapeHtml(t('numList')) + '" title="' + escapeHtml(t('numList')) + '">' + ICON_OL + '</button>' +
+          '<span class="note-stat' + (plain.length >= 9000 ? ' warn' : '') + '" id="' + id + '-st" aria-live="polite">' + escapeHtml(formatNoteStatus(plain, false)) + '</span>' +
         '</div>' +
         '<div class="note-ed" id="' + id + '" contenteditable="true" role="textbox" aria-multiline="true" data-ph="' + escapeHtml(placeholder) + '">' + htmlVal + '</div>' +
       '</div>'
@@ -223,7 +227,7 @@
       editorEl.setAttribute('contenteditable', 'false');
       editorEl.setAttribute('tabindex', '0');
       var launchFocus = function (initialCmd) {
-        var title = typeof getTitle === 'function' ? getTitle() : 'Week Notes';
+        var title = typeof getTitle === 'function' ? getTitle() : t('weekNotesFallback');
         openFocusNote({
           editorEl: editorEl,
           statusEl: statusEl,
@@ -317,7 +321,6 @@
       });
     }
 
-    /* Plain-text paste sanitizer + safe 10,000-char limit so giant web pastes never bloat or crash */
     editorEl.addEventListener('paste', function (e) {
       var clip = e.clipboardData || window.clipboardData;
       if (!clip) return;
@@ -327,7 +330,7 @@
       var room = Math.max(0, MAX_NOTE_CHARS - curLen);
       if (raw.length > room) {
         raw = raw.slice(0, room);
-        showToast('Note limit is ' + MAX_NOTE_CHARS.toLocaleString() + ' characters per week.');
+        showToast(t('noteLimitToast', { n: num(MAX_NOTE_CHARS.toLocaleString()) }));
       }
       if (raw) {
         try { document.execCommand('insertText', false, raw); }
@@ -344,7 +347,7 @@
         placeCaretInside(editorEl);
         clean = sanitizeNoteHtml(editorEl.innerHTML);
         plain = textFromCleanHtml(clean);
-        showToast('Note limit is ' + MAX_NOTE_CHARS.toLocaleString() + ' characters per week.');
+        showToast(t('noteLimitToast', { n: num(MAX_NOTE_CHARS.toLocaleString()) }));
       }
       if (!plain) {
         clean = '';
@@ -387,8 +390,8 @@
     var srcEditor = opts.editorEl;
     var srcStatus = opts.statusEl;
     var prevFocus = document.activeElement;
-    var titleText = opts.title || 'Week Notes';
-    var placeholder = srcEditor.getAttribute('data-ph') || 'Write your notes…';
+    var titleText = opts.title || t('weekNotesFallback');
+    var placeholder = srcEditor.getAttribute('data-ph') || t('notePhGeneric');
     var initialHtml = sanitizeNoteHtml(typeof opts.getRawHtml === 'function' ? opts.getRawHtml() : srcEditor.innerHTML);
 
     var ov = document.createElement('div');
@@ -397,7 +400,7 @@
       '<div class="nf-card" role="dialog" aria-modal="true" aria-label="' + escapeHtml(titleText) + '">' +
         '<div class="nf-head">' +
           '<span class="nf-title">' + escapeHtml(titleText) + '</span>' +
-          '<button type="button" class="nf-done" id="nf-done">Done</button>' +
+          '<button type="button" class="nf-done" id="nf-done">' + escapeHtml(t('done')) + '</button>' +
         '</div>' +
         renderRichNoteHtml('nf-ed', placeholder, initialHtml) +
       '</div>';
@@ -542,7 +545,6 @@
     openFocus: openFocusNote
   };
 
-
   function showToast(message, durationMs) {
     if (!toastEl) return;
     clearTimeout(toastTimer);
@@ -573,28 +575,20 @@
     if (!S.lunar || !lunar) return '';
     var info = lunar.dayInfo(ms);
     if (!info.event) return '';
-    var title = info.isFull ? 'Purnima (Full Moon)' : 'Amavasya (New Moon)';
-    return '<i class="lun-dot ' + info.event + '" title="' + title + '" aria-hidden="true"></i>';
+    var title = info.isFull ? i18n.fullMoonName() : i18n.newMoonName();
+    return '<i class="lun-dot ' + info.event + '" title="' + escapeHtml(title) + '" aria-hidden="true"></i>';
   }
 
   function formatWeekAria(w, start, seasonName, rating, hasNote) {
+    var rateStr = rating ? (rating === 1 ? t('ratedStar1') : t('ratedStars', { n: num(rating) })) : '';
     return (
-      'Week ' + w + ', ' +
-      dates.formatShortDate(start) + ' to ' + dates.formatShortDate(start + 6 * dates.DAY_MS) + ', ' +
+      t('weekWord') + ' ' + num(w) + ', ' +
+      dates.formatShortDate(start) + ' – ' + dates.formatShortDate(start + 6 * dates.DAY_MS) + ', ' +
       seasonName +
-      (rating ? ', rated ' + RATING_NAMES[rating] : '') +
-      (hasNote ? ', has notes' : '')
+      (rateStr ? ', ' + rateStr : '') +
+      (hasNote ? ', ' + t('hasNotes') : '')
     );
   }
-
-  var RITU_SUB = {
-    Shishira: 'Winter',
-    Vasanta: 'Spring',
-    Grishma: 'Summer',
-    Varsha: 'Monsoon',
-    Sharad: 'Autumn',
-    Hemanta: 'Pre-winter'
-  };
 
   function moonSvg(kind) {
     if (kind === 'full') {
@@ -610,31 +604,30 @@
   function renderRhythmTiles(opts) {
     var col = opts.color;
     var seasonName = opts.seasonName;
-    var seaBadge = opts.seasonBadge || RITU_SUB[seasonName] || '';
+    var seasonIconHtml = icons.seasonSvg(opts.seasonKey || seasonName, col, 14);
+    var seaBadge = opts.seasonBadge || '';
     var seaTile =
-      '<button type="button" class="rt-tile" data-rt="season" aria-label="Open season year wheel: ' + escapeHtml(seasonName) + '">' +
+      '<button type="button" class="rt-tile" data-rt="season" aria-label="' + escapeHtml(t('openSeasonWheel', { name: seasonName })) + '">' +
         '<div class="rt-head">' +
-          '<div class="rt-lbl"><i class="rt-dot" style="background:' + col + '"></i><span>Season</span></div>' +
+          '<div class="rt-lbl">' + seasonIconHtml + '<span>' + escapeHtml(t('season')) + '</span></div>' +
           (seaBadge ? '<span class="rt-badge">' + escapeHtml(seaBadge) + '</span>' : '') +
         '</div>' +
         '<div class="rt-val">' + escapeHtml(seasonName) + '</div>' +
         '<div class="rt-sub">' + escapeHtml(opts.seasonSub) + '</div>' +
       '</button>';
 
-
     var moonTile = '';
     if (S.lunar && lunar && opts.moonMain) {
       var mBadge = opts.moonBadge || '';
       moonTile =
-        '<button type="button" class="rt-tile" data-rt="moon" aria-label="Open lunar cycle: ' + escapeHtml(opts.moonMain) + '">' +
+        '<button type="button" class="rt-tile" data-rt="moon" aria-label="' + escapeHtml(t('openMoonWheel', { name: opts.moonMain })) + '">' +
           '<div class="rt-head">' +
-            '<div class="rt-lbl">' + moonSvg(opts.moonKind) + '<span>Moon</span></div>' +
+            '<div class="rt-lbl">' + moonSvg(opts.moonKind) + '<span>' + escapeHtml(t('moon')) + '</span></div>' +
             (mBadge ? '<span class="rt-badge rt-tithi">' + escapeHtml(mBadge) + '</span>' : '') +
           '</div>' +
           '<div class="rt-val">' + escapeHtml(opts.moonMain) + '</div>' +
           '<div class="rt-sub">' + escapeHtml(opts.moonSub) + '</div>' +
         '</button>';
-
     }
     return '<div class="wk-rhythm-grid' + (moonTile ? '' : ' single') + '">' + seaTile + moonTile + '</div>';
   }
@@ -648,12 +641,12 @@
       html +=
         '<div class="d ' + cls + '">' +
         lunarDotHtml(ms) +
-        dates.weekdayShort(ms) + '<i>' + dates.dayOfMonth(ms) + '</i></div>';
+        dates.weekdayShort(ms) + '<i>' + num(dates.dayOfMonth(ms)) + '</i></div>';
     }
     return html;
   }
 
-  /* ---------- Theme & Unified State Transitions ---------- */
+  /* ---------- Theme, Locale & Unified State Transitions ---------- */
   function applyTheme() {
     isDark = S.theme === 'auto' ? darkQuery.matches : S.theme === 'dark';
     document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
@@ -667,13 +660,38 @@
     }
   }
 
-  /* Android hardware/gesture back priority handler (returns true if consumed) */
-  function rhythmDetailOpts(anchorMs, seasonName, seasonSub, moonMain, moonSub, moonIllum, moonEl, weekNum, totalWeeks, year) {
+  function applyLocale() {
+    document.documentElement.lang = S.lang === 'hi' ? 'hi' : 'en';
+    document.title = t('brand');
+    var brandEl = appEl.querySelector('.brand');
+    if (brandEl) brandEl.textContent = t('brand');
+    var setBtn = appEl.querySelector('[data-a="set"]');
+    if (setBtn) setBtn.setAttribute('aria-label', t('settings'));
+    if (ui.t0) ui.t0.textContent = t('tabAll');
+    if (ui.t1) ui.t1.textContent = t('tabCur');
+    if (ui.pyBtn) ui.pyBtn.setAttribute('aria-label', t('prevYear'));
+    if (ui.nyBtn) ui.nyBtn.setAttribute('aria-label', t('nextYear'));
+    if (ui.todayBtn) ui.todayBtn.textContent = t('thisWeek');
+    if (ui.peekCard) ui.peekCard.setAttribute('aria-label', t('weekQuickPeek'));
+    if (ui.calLeg) {
+      ui.calLeg.innerHTML =
+        '<span><i class="full"></i>' + escapeHtml(i18n.fullMoonName()) + '</span>' +
+        '<span><i class="new"></i>' + escapeHtml(i18n.newMoonName()) + '</span>';
+    }
+    var scaleEl = appEl.querySelector('.strip-scale');
+    if (scaleEl) {
+      var lbls = i18n.stripScaleLabels();
+      scaleEl.innerHTML = lbls.map(function (l) { return '<span>' + escapeHtml(l) + '</span>'; }).join('');
+    }
+  }
+
+  function rhythmDetailOpts(anchorMs, seasonName, seasonSub, moonMain, moonSub, moonIllum, moonEl, weekNum, totalWeeks, year, seasonKey) {
     return {
       anchorMs: anchorMs,
       seasonName: seasonName,
+      seasonKey: seasonKey || icons.seasonKey(seasonName),
       seasonCaption: seasonName + ' — ' + seasonSub,
-      moonCaption: (moonMain || 'Lunar rhythm') + (moonSub ? ' — ' + moonSub : ''),
+      moonCaption: (moonMain || t('lunarRhythmTitle')) + (moonSub ? ' — ' + moonSub : ''),
       moonIllum: moonIllum,
       moonEl: moonEl,
       weekNum: weekNum,
@@ -722,6 +740,7 @@
     if (appearance) {
       colors.clearCache();
       applyTheme();
+      applyLocale();
     }
     if (structure) viewYear = null;
     renderAll(structure);
@@ -738,13 +757,18 @@
 
   /* ---------- Surgical Sync After Note/Rating Edits ---------- */
   function syncHomeRating() {
-    var seg = document.getElementById('hr');
-    if (!seg) return;
+    var bar = document.getElementById('hr');
+    if (!bar) return;
     var val = S.rate[currentKey] || 0;
-    seg.querySelectorAll('button').forEach(function (btn) {
-      var on = +btn.dataset.r === val;
-      btn.className = on ? 'on' : '';
-      btn.setAttribute('aria-pressed', String(on));
+    bar.classList.remove('lvl-1', 'lvl-2', 'lvl-3');
+    if (val) bar.classList.add('lvl-' + val);
+    bar.querySelectorAll('button').forEach(function (btn) {
+      var r = +btn.dataset.r;
+      var lit = r <= val;
+      var exact = r === val;
+      btn.classList.toggle('lit', lit);
+      btn.classList.toggle('exact', exact);
+      btn.setAttribute('aria-pressed', String(exact));
     });
   }
 
@@ -795,11 +819,11 @@
     syncWeek(key);
   }
 
-  /* ---------- Pager & Tabs ---------- */
+  /* ---------- Zero-Jitter GPU Pager & Tabs ---------- */
   function setPagerX(x, settled) {
     pagerX = x;
     if (ui.track) {
-      ui.track.style.transform = (settled && x === 0) ? '' : 'translate3d(' + x + 'px,0,0)';
+      ui.track.style.transform = (settled && x === 0) ? '' : 'translate3d(' + x.toFixed(2) + 'px,0,0)';
     }
     if (ui.tabs) {
       var progress = Math.min(1, Math.max(0, -x / pagerWidth));
@@ -807,16 +831,21 @@
     }
   }
 
-  function syncTabs() {
+  function syncTabButtons() {
     if (activeTab === renderedTab) return;
     renderedTab = activeTab;
     for (var i = 0; i < 2; i++) {
       var btn = ui['t' + i];
-      var pane = ui['p' + i];
       if (btn) {
         btn.setAttribute('aria-selected', String(i === activeTab));
         btn.tabIndex = i === activeTab ? 0 : -1;
       }
+    }
+  }
+
+  function syncPaneInert() {
+    for (var i = 0; i < 2; i++) {
+      var pane = ui['p' + i];
       if (pane) pane.inert = i !== activeTab;
     }
   }
@@ -826,20 +855,30 @@
     cancelAnimationFrame(pagerFrame);
     if (targetIndex !== activeTab) gestures.haptic();
     activeTab = targetIndex;
-    syncTabs();
+    syncTabButtons();
     if (ui.track) ui.track.classList.add('is-panning');
     var from = pagerX;
     var to = -targetIndex * pagerWidth;
+    if (Math.abs(to - from) < 0.5) {
+      setPagerX(to, true);
+      if (ui.track) ui.track.classList.remove('is-panning');
+      syncPaneInert();
+      return;
+    }
     var startTime = performance.now();
     var dur = gestures.prefersReducedMotion() ? 1 : DUR_LONG;
     (function step(now) {
       var k = Math.min(1, Math.max(0, now - startTime) / dur);
       var done = k >= 1;
-      setPagerX(done ? to : from + (to - from) * (1 - Math.pow(1 - k, 5)), done);
+      /* Smooth quintic ease-out */
+      var eased = 1 - Math.pow(1 - k, 5);
+      setPagerX(done ? to : from + (to - from) * eased, done);
       if (!done) {
         pagerFrame = requestAnimationFrame(step);
-      } else if (ui.track) {
-        ui.track.classList.remove('is-panning');
+      } else {
+        pagerFrame = 0;
+        if (ui.track) ui.track.classList.remove('is-panning');
+        syncPaneInert();
       }
     })(startTime);
   }
@@ -850,8 +889,8 @@
       '<div class="app">' +
         '<div class="top">' +
           '<span class="top-sp" aria-hidden="true"></span>' +
-          '<span class="brand">Week Calendar</span>' +
-          '<button class="ico" data-a="set" aria-label="Settings">' +
+          '<span class="brand">' + escapeHtml(t('brand')) + '</span>' +
+          '<button class="ico" data-a="set" aria-label="' + escapeHtml(t('settings')) + '">' +
             '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
               '<circle cx="12" cy="12" r="3"/>' +
               '<path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>' +
@@ -860,28 +899,28 @@
         '</div>' +
         '<div class="tabs" id="tabs" role="tablist">' +
           '<i class="ind"></i>' +
-          '<button role="tab" id="t0" data-t="0" aria-controls="p0">All weeks</button>' +
-          '<button role="tab" id="t1" data-t="1" aria-controls="p1">Current week</button>' +
+          '<button role="tab" id="t0" data-t="0" aria-controls="p0">' + escapeHtml(t('tabAll')) + '</button>' +
+          '<button role="tab" id="t1" data-t="1" aria-controls="p1">' + escapeHtml(t('tabCur')) + '</button>' +
         '</div>' +
         '<div class="pager" id="pg">' +
           '<div class="trk" id="trk">' +
             '<section class="pane pl" id="p0" role="tabpanel" aria-labelledby="t0">' +
               '<div class="lh">' +
                 '<div class="yr">' +
-                  '<button id="pyBtn" data-a="py" aria-label="Previous year"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>' +
+                  '<button id="pyBtn" data-a="py" aria-label="' + escapeHtml(t('prevYear')) + '"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>' +
                   '<span id="yrLabel"></span>' +
-                  '<button id="nyBtn" data-a="ny" aria-label="Next year"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></button>' +
+                  '<button id="nyBtn" data-a="ny" aria-label="' + escapeHtml(t('nextYear')) + '"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></button>' +
                 '</div>' +
-                '<button class="today" id="ty" data-a="ty">This week</button>' +
+                '<button class="today" id="ty" data-a="ty">' + escapeHtml(t('thisWeek')) + '</button>' +
               '</div>' +
               '<div class="cal">' +
                 '<div class="cal-meta">' +
                   '<div class="cal-mo"><i id="moDot"></i><b id="moName"></b><span id="moSea"></span></div>' +
-                  '<div class="cal-leg" id="calLeg"><span><i class="full"></i>Purnima</span><span><i class="new"></i>Amavasya</span></div>' +
+                  '<div class="cal-leg" id="calLeg"></div>' +
                 '</div>' +
                 '<div class="wh" id="wh"></div>' +
                 '<div id="list"></div>' +
-                '<div class="peek-card" id="peekCard" role="region" aria-label="Week quick peek" aria-hidden="true"></div>' +
+                '<div class="peek-card" id="peekCard" role="region" aria-label="' + escapeHtml(t('weekQuickPeek')) + '" aria-hidden="true"></div>' +
               '</div>' +
               '<div class="strip-wrap">' +
                 '<div class="scrub-tip" id="scrubTip" aria-hidden="true"><i id="stDot"></i><b id="stWk"></b><span id="stMeta"></span></div>' +
@@ -891,9 +930,7 @@
                     '<div class="strip" id="st" aria-hidden="true"></div>' +
                     '<span class="strip-cue" aria-hidden="true"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></span>' +
                   '</div>' +
-                  '<div class="strip-scale" aria-hidden="true">' +
-                    '<span>Jan</span><span>Apr</span><span>Jul</span><span>Oct</span><span>Dec</span>' +
-                  '</div>' +
+                  '<div class="strip-scale" aria-hidden="true"></div>' +
                 '</div>' +
               '</div>' +
             '</section>' +
@@ -928,11 +965,83 @@
     ui.stWk = document.getElementById('stWk');
     ui.stMeta = document.getElementById('stMeta');
 
+    applyLocale();
     ui.list.addEventListener('scroll', onListScroll, { passive: true });
+    bindP1ElasticOverscroll();
     pagerWidth = ui.pager.clientWidth || 1;
     setPagerX(-activeTab * pagerWidth, true);
     renderedTab = -1;
-    syncTabs();
+    syncTabButtons();
+    syncPaneInert();
+  }
+
+  /* Smooth rubber-band elastic overscroll on Current Week (#p1) */
+  function bindP1ElasticOverscroll() {
+    if (!ui.p1) return;
+    var startY = 0;
+    var startX = 0;
+    var pullY = 0;
+    var tracking = false;
+    var activePull = false;
+
+    function getInner() {
+      return document.getElementById('p1Inner');
+    }
+
+    function resetPull() {
+      var inner = getInner();
+      if (!inner) return;
+      if (pullY !== 0) {
+        inner.style.transition = gestures.prefersReducedMotion()
+          ? 'none'
+          : 'transform 380ms cubic-bezier(0.22, 1, 0.36, 1)';
+        inner.style.transform = '';
+      }
+      pullY = 0;
+      tracking = false;
+      activePull = false;
+    }
+
+    ui.p1.addEventListener('touchstart', function (e) {
+      if (e.touches.length !== 1) return;
+      if (e.target.closest('[contenteditable="true"], textarea')) return;
+      startY = e.touches[0].clientY;
+      startX = e.touches[0].clientX;
+      pullY = 0;
+      tracking = true;
+      activePull = false;
+      var inner = getInner();
+      if (inner) inner.style.transition = 'none';
+    }, { passive: true });
+
+    ui.p1.addEventListener('touchmove', function (e) {
+      if (!tracking || e.touches.length !== 1) return;
+      var dy = e.touches[0].clientY - startY;
+      var dx = e.touches[0].clientX - startX;
+      if (!activePull && Math.abs(dx) > Math.abs(dy) * 0.9) {
+        tracking = false;
+        return;
+      }
+      var atTop = ui.p1.scrollTop <= 0;
+      var atBottom = ui.p1.scrollTop + ui.p1.clientHeight >= ui.p1.scrollHeight - 1;
+      if ((atTop && dy > 0) || (atBottom && dy < 0)) {
+        activePull = true;
+        var sign = dy > 0 ? 1 : -1;
+        var absDy = Math.abs(dy);
+        /* Logarithmic rubber-band resistance (max 48px) */
+        pullY = sign * Math.min(48, 48 * (1 - Math.exp(-absDy / 145)));
+        var inner = getInner();
+        if (inner) {
+          inner.style.transition = 'none';
+          inner.style.transform = 'translate3d(0,' + pullY.toFixed(1) + 'px,0)';
+        }
+      } else if (activePull) {
+        resetPull();
+      }
+    }, { passive: true });
+
+    ui.p1.addEventListener('touchend', resetPull, { passive: true });
+    ui.p1.addEventListener('touchcancel', resetPull, { passive: true });
   }
 
   function getRowEl(idx) {
@@ -961,17 +1070,12 @@
     }
   }
 
-  function buildYearChunk(yr, curYear, curWeek, includeDivider) {
+  /* Purely continuous year chunk — ZERO year divider rows */
+  function buildYearChunk(yr, curYear, curWeek) {
     var totalWeeks = dates.weeksInYear(yr, S.mode, S.start);
     var isCurrentYear = yr === curYear;
     var baseStart = dates.weekOneStart(yr, S.mode, S.start);
-    var html = includeDivider
-      ? '<div class="yr-div" data-yr="' + yr + '" aria-hidden="true">' +
-          '<span class="yr-div-line"></span>' +
-          '<span class="yr-div-pill">' + yr + '</span>' +
-          '<span class="yr-div-line"></span>' +
-        '</div>'
-      : '';
+    var html = '';
     var meta = [];
     var seasonColors = [];
 
@@ -985,7 +1089,8 @@
       var col = weekColorFor(mid);
       var rating = S.rate[key];
       var hasNote = !!S.notes[key];
-      var seasonName = dates.seasonInfo(mid, S.hemi).name;
+      var sInfo = dates.seasonInfo(mid, S.hemi);
+      var seasonName = sInfo.name;
       seasonColors.push(col.solid);
       var end = start + 6 * dates.DAY_MS;
       var midMoShort = dates.formatMonthShort(mid);
@@ -1008,6 +1113,7 @@
         monthShort: midMoShort,
         monthLong: midMoLong,
         season: seasonName,
+        seasonKey: sInfo.key,
         color: col.solid
       });
 
@@ -1020,7 +1126,7 @@
           '<span class="c' + (ms < todayMs ? ' p' : (ms === todayMs ? ' t' : '')) + (isFirst ? ' m' : '') + '">' +
           lunarDotHtml(ms) +
           (isFirst ? '<small>' + dates.formatMonthShort(ms) + '</small>' : '') +
-          dom +
+          num(dom) +
           '</span>';
       }
 
@@ -1030,7 +1136,7 @@
         '<button class="row ' + stateClass + (rating ? ' r' + rating : '') + '" ' +
         'style="--s:' + col.solid + ';--st:' + col.text + '" ' +
         'aria-label="' + escapeHtml(label) + '" data-k="' + key + '" data-y="' + yr + '" data-w="' + w + '">' +
-        '<span class="wn' + (hasNote ? ' n' : '') + '">' + w + '</span>' +
+        '<span class="wn' + (hasNote ? ' n' : '') + '">' + num(w) + '</span>' +
         '<span class="wk-strip">' + cellsHtml + '</span>' +
         '</button>';
     }
@@ -1065,6 +1171,39 @@
     highlightedBarIndex = -1;
   }
 
+  /* Smoothstep macOS Dock / Time Machine wave magnification on bottom scrubber */
+  var WAVE_SPREAD = 5.5;
+  function applyStripWave(centerFloat) {
+    if (!ui.strip) return;
+    var bars = ui.strip.children;
+    var len = bars.length;
+    if (!len) return;
+    ui.strip.classList.add('wave-on');
+    for (var i = 0; i < len; i++) {
+      var dist = Math.abs(i - centerFloat);
+      if (dist >= WAVE_SPREAD) {
+        if (bars[i].style.getPropertyValue('--wave')) {
+          bars[i].style.removeProperty('--wave');
+        }
+      } else {
+        var u = 1 - dist / WAVE_SPREAD;
+        var w = u * u * (3 - 2 * u);
+        bars[i].style.setProperty('--wave', w.toFixed(3));
+      }
+    }
+  }
+
+  function clearStripWave() {
+    if (!ui.strip) return;
+    ui.strip.classList.remove('wave-on');
+    var bars = ui.strip.children;
+    for (var i = 0; i < bars.length; i++) {
+      if (bars[i].style.getPropertyValue('--wave')) {
+        bars[i].style.removeProperty('--wave');
+      }
+    }
+  }
+
   function extendContinuousYears() {
     extendFrame = 0;
     if (!ui.list || scrubIndex >= 0 || loadedStartYear === null || loadedEndYear === null) return;
@@ -1073,33 +1212,24 @@
     var curWeek = curTuple[1];
     var changed = false;
 
-    /* Append next year seamlessly when approaching bottom */
     if (ui.list.scrollTop + ui.list.clientHeight > ui.list.scrollHeight - 520 && loadedEndYear < dates.MAX_YEAR) {
       var nextY = loadedEndYear + 1;
-      var chunkNext = buildYearChunk(nextY, curYear, curWeek, true);
+      var chunkNext = buildYearChunk(nextY, curYear, curWeek);
       ui.list.insertAdjacentHTML('beforeend', chunkNext.html);
       for (var i = 0; i < chunkNext.meta.length; i++) rowMeta.push(chunkNext.meta[i]);
       loadedEndYear = nextY;
       changed = true;
     }
 
-    /* Prepend previous year seamlessly with exact scrollTop compensation (zero jump) */
     if (ui.list.scrollTop < 520 && loadedStartYear > dates.MIN_YEAR) {
       var prevY = loadedStartYear - 1;
-      var oldStartY = loadedStartYear;
-      var chunkPrev = buildYearChunk(prevY, curYear, curWeek, false);
-      var boundaryDiv =
-        '<div class="yr-div" data-yr="' + oldStartY + '" aria-hidden="true">' +
-          '<span class="yr-div-line"></span>' +
-          '<span class="yr-div-pill">' + oldStartY + '</span>' +
-          '<span class="yr-div-line"></span>' +
-        '</div>';
+      var chunkPrev = buildYearChunk(prevY, curYear, curWeek);
       var prevH = ui.list.scrollHeight;
       var prevScroll = ui.list.scrollTop;
       if (ui.hlTag) {
-        ui.hlTag.insertAdjacentHTML('afterend', chunkPrev.html + boundaryDiv);
+        ui.hlTag.insertAdjacentHTML('afterend', chunkPrev.html);
       } else {
-        ui.list.insertAdjacentHTML('afterbegin', chunkPrev.html + boundaryDiv);
+        ui.list.insertAdjacentHTML('afterbegin', chunkPrev.html);
       }
       var deltaH = ui.list.scrollHeight - prevH;
       ui.list.scrollTop = prevScroll + deltaH;
@@ -1122,7 +1252,7 @@
     lastMetaKey = key;
     if (ui.moDot) {
       ui.moDot.hidden = false;
-      ui.moDot.style.background = m.color;
+      ui.moDot.innerHTML = icons.seasonSvg(m.seasonKey, m.color, 13);
     }
     if (ui.moName) ui.moName.textContent = m.monthLong;
     if (ui.moSea) ui.moSea.textContent = '· ' + m.season;
@@ -1134,7 +1264,6 @@
     var viewTop = ui.list.scrollTop;
     var viewBot = viewTop + ui.list.clientHeight;
 
-    /* First row whose vertical midpoint is inside the viewport */
     var lo = 0;
     var hi = n - 1;
     while (lo < hi) {
@@ -1144,7 +1273,6 @@
     }
     var firstIdx = lo;
 
-    /* Last row whose vertical midpoint is inside the viewport */
     lo = firstIdx;
     hi = n - 1;
     while (lo < hi) {
@@ -1158,7 +1286,6 @@
     var mLast = rowMeta[lastIdx];
     if (!mFirst || !mLast) return;
 
-    /* Determine dominant visible year for strip & button sync */
     var yrCounts = {};
     var domYear = mFirst.year;
     var bestCount = 0;
@@ -1188,12 +1315,14 @@
     }
 
     var label = range.monthText;
-
     var key = 'r:' + label;
     if (key === lastMetaKey) return;
     lastMetaKey = key;
 
-    if (ui.moDot) ui.moDot.hidden = true;
+    if (ui.moDot) {
+      ui.moDot.hidden = true;
+      ui.moDot.innerHTML = '';
+    }
     if (ui.moName) ui.moName.textContent = label;
     if (ui.moSea) ui.moSea.textContent = '';
   }
@@ -1227,9 +1356,8 @@
     var m = rowMeta[globalIdx];
     if (!m || !ui.scrubTip) return;
 
-    /* 1. Single smooth floating tooltip above scrubber (zero edge jump, rounded rect) */
-    ui.stDot.style.background = m.color;
-    ui.stWk.textContent = 'W' + m.week;
+    ui.stDot.innerHTML = icons.seasonSvg(m.seasonKey, m.color, 13);
+    ui.stWk.textContent = t('weekShortPrefix') + num(m.week);
     ui.stMeta.textContent = m.monthShort + ' · ' + m.season;
     ui.scrubTip.classList.add('on');
 
@@ -1239,9 +1367,8 @@
     var clampedX = Math.max(0, Math.min(rect.width - tipW, rawCenter - tipW / 2));
     ui.scrubTip.style.transform = 'translate3d(' + clampedX.toFixed(1) + 'px, 0, 0)';
 
-    /* 2. Floating Month + Season tag anchored right above Monday of the highlighted week */
     if (ui.hlTag) {
-      ui.hlTag.innerHTML = '<i style="background:' + m.color + '"></i>' + escapeHtml(m.monthLong + ' · ' + m.season);
+      ui.hlTag.innerHTML = icons.seasonSvg(m.seasonKey, m.color, 13) + '<span>' + escapeHtml(m.monthLong + ' · ' + m.season) + '</span>';
       var tagY = m.rowTop >= 40 ? (m.rowTop - 36) : (m.rowTop + m.rowHeight + 10);
       ui.hlTag.style.transform = 'translate3d(0, ' + tagY + 'px, 0)';
       ui.hlTag.classList.add('on');
@@ -1263,7 +1390,7 @@
     loadedEndYear = dates.clampYear(viewYear + 1);
 
     lastYrKey = '';
-    ui.yrLabel.textContent = String(viewYear);
+    ui.yrLabel.textContent = num(viewYear);
     ui.yrLabel.classList.remove('span-yrs');
     ui.pyBtn.disabled = viewYear <= dates.MIN_YEAR;
     ui.nyBtn.disabled = viewYear >= dates.MAX_YEAR;
@@ -1275,14 +1402,14 @@
       var isTodayCol = new Date(dayMs).getUTCDay() === todayDow;
       headerDays += '<span' + (isTodayCol ? ' class="t"' : '') + '>' + dates.weekdayShort(dayMs) + '</span>';
     }
-    ui.weekHeader.innerHTML = '<span class="wh-wk">WK</span><div class="wh-days">' + headerDays + '</div>';
+    ui.weekHeader.innerHTML = '<span class="wh-wk">' + escapeHtml(t('wkCol')) + '</span><div class="wh-days">' + headerDays + '</div>';
 
     var rowsHtml = '<div class="hl-tag" id="hlTag" aria-hidden="true"></div>';
     rowMeta = [];
     var currentYearColors = null;
 
     for (var yr = loadedStartYear; yr <= loadedEndYear; yr++) {
-      var chunk = buildYearChunk(yr, curYear, curWeek, yr > loadedStartYear);
+      var chunk = buildYearChunk(yr, curYear, curWeek);
       rowsHtml += chunk.html;
       for (var m = 0; m < chunk.meta.length; m++) rowMeta.push(chunk.meta[m]);
       if (chunk.seasonColors) currentYearColors = chunk.seasonColors;
@@ -1326,7 +1453,8 @@
     var totalWeeks = dates.weeksInYear(curYear, S.mode, S.start);
     var calYear = new Date(todayMs).getUTCFullYear();
     var dayOfCalYear = dates.dayOfYear(todayMs) + 1;
-    var pct = Math.min(100, Math.max(1, Math.round(dayOfCalYear / dates.daysInYear(calYear) * 100)));
+    var daysInCalYr = dates.daysInYear(calYear);
+    var pct = Math.min(100, Math.max(1, Math.round(dayOfCalYear / daysInCalYr * 100)));
     var season = dates.seasonInfo(todayMs, S.hemi);
     var weeksLeft = totalWeeks - curWeek;
     currentKey = curYear + '-' + curWeek;
@@ -1346,16 +1474,18 @@
     if (S.lunar && lunar) {
       var lun = lunar.liveInfo(todayMs);
       moonKind = lun.kind;
-      moonBadge = 'Tithi ' + lun.pakshaDay + '/15';
+      moonBadge = i18n.tithiUnit() + ' ' + num(lun.pakshaDay) + '/' + num(15);
       moonMain = lun.label;
       moonSub = lun.subText;
       moonIllum = lun.illum;
       moonEl = lunar.elongationAt(Date.now());
     }
+    var seasonSubStr = t('daysLeftArrow', { d: num(season.daysUntil), next: season.nextEvent });
     var rhythmHtml = renderRhythmTiles({
       color: colNow.solid,
+      seasonKey: season.key,
       seasonName: season.name,
-      seasonSub: season.daysUntil + 'd left → ' + season.nextEvent,
+      seasonSub: seasonSubStr,
       moonKind: moonKind,
       moonBadge: moonBadge,
       moonMain: moonMain,
@@ -1363,40 +1493,52 @@
     });
 
     var curRate = S.rate[currentKey] || 0;
+    var weeksLeftStr = weeksLeft === 1
+      ? t('weeksLeft1', { n: num(weeksLeft) })
+      : t('weeksLeftN', { n: num(weeksLeft) });
+    var pctStr = t('pctOfYear', {
+      pct: num(pct),
+      yr: num(calYear),
+      d: num(dayOfCalYear),
+      tot: num(daysInCalYr)
+    });
 
     ui.p1.innerHTML =
-      '<div class="wk-hero" style="--s:' + colNow.solid + '">' +
-        '<div class="wk-hero-top">' +
-          '<div class="wk-hero-meta">' +
-            '<span class="wk-rel now">Today</span>' +
-            '<b class="wk-dates">' + dates.formatFullDate(todayMs) + '</b>' +
+      '<div class="p1-inner" id="p1Inner">' +
+        '<div class="wk-hero" style="--s:' + colNow.solid + '">' +
+          '<div class="wk-hero-top">' +
+            '<div class="wk-hero-meta">' +
+              '<span class="wk-rel now">' + escapeHtml(t('today')) + '</span>' +
+              '<b class="wk-dates">' + escapeHtml(dates.formatFullDate(todayMs)) + '</b>' +
+            '</div>' +
+            '<div class="wk-badge" style="--s:' + colNow.solid + '">' +
+              '<span>' + escapeHtml(t('weekWord')) + '</span><strong>' + num(curWeek) + '</strong>' +
+            '</div>' +
           '</div>' +
-          '<div class="wk-badge" style="--s:' + colNow.solid + '">' +
-            '<span>Week</span><strong>' + curWeek + '</strong>' +
+          '<div class="days">' + renderDayCards(curYear, curWeek) + '</div>' +
+          rhythmHtml +
+        '</div>' +
+        '<div class="wk-notes-block">' +
+          '<div class="q wk-q-first">' + escapeHtml(t('notes')) + '</div>' +
+          renderRichNoteHtml('hn', t('notePh', { w: num(curWeek) }), S.notes[currentKey] || '') +
+        '</div>' +
+        '<div class="wk-rate-block wk-rate-inline">' +
+          '<span class="q wk-q-inline">' + escapeHtml(t('rateWeek')) + '</span>' +
+          icons.renderStarsHtml({
+            id: 'hr',
+            rate: curRate,
+            ariaLabel: t('curWeekRatingAria'),
+            size: 22
+          }) +
+        '</div>' +
+        '<div class="wk-prog-card">' +
+          '<div class="prog" role="progressbar" aria-label="' + escapeHtml(t('yearProgress')) + '" aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100">' +
+            '<i style="width:' + pct + '%;background-image:linear-gradient(90deg,' + ribbonColors.join(',') + ');background-size:' + (1e4 / pct).toFixed(2) + '% 100%"></i>' +
           '</div>' +
-        '</div>' +
-        '<div class="days">' + renderDayCards(curYear, curWeek) + '</div>' +
-        rhythmHtml +
-      '</div>' +
-      '<div class="wk-notes-block">' +
-        '<div class="q wk-q-first">Notes</div>' +
-        renderRichNoteHtml('hn', 'What matters most in Week ' + curWeek + '? Capture your focus, small wins, or reflections…', S.notes[currentKey] || '') +
-      '</div>' +
-      '<div class="wk-rate-block">' +
-        '<div class="q">Rate this week</div>' +
-        '<div class="seg wk-rate-seg" id="hr" role="group" aria-label="Current week rating">' +
-          '<button data-r="1" class="' + (curRate === 1 ? 'on' : '') + '" aria-pressed="' + (curRate === 1) + '">Rough</button>' +
-          '<button data-r="2" class="' + (curRate === 2 ? 'on' : '') + '" aria-pressed="' + (curRate === 2) + '">Okay</button>' +
-          '<button data-r="3" class="' + (curRate === 3 ? 'on' : '') + '" aria-pressed="' + (curRate === 3) + '">Strong</button>' +
-        '</div>' +
-      '</div>' +
-      '<div class="wk-prog-card">' +
-        '<div class="prog" role="progressbar" aria-label="Year progress" aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100">' +
-          '<i style="width:' + pct + '%;background-image:linear-gradient(90deg,' + ribbonColors.join(',') + ');background-size:' + (1e4 / pct).toFixed(2) + '% 100%"></i>' +
-        '</div>' +
-        '<div class="cap">' +
-          '<span><b>' + pct + '%</b> of ' + calYear + ' · Day ' + dayOfCalYear + ' of ' + dates.daysInYear(calYear) + '</span>' +
-          '<span><b>' + weeksLeft + '</b> week' + (weeksLeft === 1 ? '' : 's') + ' left</span>' +
+          '<div class="cap">' +
+            '<span>' + escapeHtml(pctStr) + '</span>' +
+            '<span><b>' + escapeHtml(weeksLeftStr) + '</b></span>' +
+          '</div>' +
         '</div>' +
       '</div>';
 
@@ -1406,14 +1548,15 @@
       WC.rhythmDetail.bindTiles(rhythmGrid, rhythmDetailOpts(
         weekStartMs(curYear, curWeek) + 3 * dates.DAY_MS,
         season.name,
-        season.daysUntil + 'd left → ' + season.nextEvent,
+        seasonSubStr,
         moonMain,
         moonSub,
         moonIllum,
         moonEl,
         curWeek,
         totalWeeks,
-        curYear
+        curYear,
+        season.key
       ));
     }
     bindRichNote(
@@ -1422,7 +1565,7 @@
       function (val, plain) { setNote(currentKey, val, plain, true); },
       dayCheck,
       false,
-      function () { return 'Week ' + curWeek + ' · Notes'; },
+      function () { return t('weekNotesTitle', { w: num(curWeek) }); },
       function () { return S.notes[currentKey] || ''; }
     );
   }
@@ -1520,6 +1663,7 @@
   /* ---------- Scrubber & Global Events ---------- */
   function clearScrubHighlight() {
     clearTimeout(highlightTimer);
+    clearStripWave();
     if (ui.list) ui.list.classList.remove('scrub');
     if (ui.stripTrack) ui.stripTrack.classList.remove('scrubbing');
     if (ui.scrubTip) ui.scrubTip.classList.remove('on');
@@ -1536,7 +1680,7 @@
     if (scrubIndex < 0) updateScrollMonth();
   }
 
-  /* ---------- Long-Press Contextual Week Peek (Android Muscle Memory) ---------- */
+  /* ---------- Long-Press Contextual Week Peek ---------- */
   var peekState = null;
   var holdTimer = 0;
   var holdOrigin = null;
@@ -1566,17 +1710,15 @@
     var relTxt = dates.relativeWeekLabel(diff);
     var rate = S.rate[key] || 0;
     var note = noteToPlainText(S.notes[key] || '');
-    var rangeStr = dates.formatShortDate(start) + ' – ' + dates.formatShortDate(end) + ', ' + year;
+    var rangeStr = dates.formatShortDate(start) + ' – ' + dates.formatShortDate(end) + ', ' + num(year);
 
-    /* Weekly-honest lunar badge: ONLY show major weekly milestones (Purnima / Amavasya).
-       Never show a single day's Tithi for an entire 7-day week. */
     var moonPill = '';
     if (S.lunar && lunar) {
       var ws = lunar.weekSummary(start);
       if (ws.event === 'full') {
-        moonPill = '<span class="peek-chip"><i class="lun-dot full inline" aria-hidden="true"></i> Purnima · ' + escapeHtml(ws.dayLabel) + '</span>';
+        moonPill = '<span class="peek-chip"><i class="lun-dot full inline" aria-hidden="true"></i>' + escapeHtml(i18n.fullMoonName() + ' · ' + ws.dayLabel) + '</span>';
       } else if (ws.event === 'new') {
-        moonPill = '<span class="peek-chip"><i class="lun-dot new inline" aria-hidden="true"></i> Amavasya · ' + escapeHtml(ws.dayLabel) + '</span>';
+        moonPill = '<span class="peek-chip"><i class="lun-dot new inline" aria-hidden="true"></i>' + escapeHtml(i18n.newMoonName() + ' · ' + ws.dayLabel) + '</span>';
       }
     }
 
@@ -1584,14 +1726,15 @@
       ? '<button type="button" data-po="1" class="peek-note-line">' + escapeHtml(note) + '</button>'
       : '';
 
-    /* Apple HIG Context Menu rule: omit unavailable actions (rating for upcoming weeks) instead of dimming */
     var rateHtml = isFuture
       ? ''
-      : '<div class="peek-seg" role="group" aria-label="Quick week rating">' +
-          '<button type="button" data-pr="1" class="' + (rate === 1 ? 'on' : '') + '">Rough</button>' +
-          '<button type="button" data-pr="2" class="' + (rate === 2 ? 'on' : '') + '">Okay</button>' +
-          '<button type="button" data-pr="3" class="' + (rate === 3 ? 'on' : '') + '">Strong</button>' +
-        '</div>';
+      : icons.renderStarsHtml({
+          rate: rate,
+          dataAttr: 'data-pr',
+          ariaLabel: t('quickRatingAria'),
+          extraCls: 'peek-stars',
+          size: 20
+        });
 
     ui.peekCard.innerHTML =
       '<div class="peek-top">' +
@@ -1599,15 +1742,15 @@
           '<span class="peek-rel' + (diff === 0 ? ' now' : '') + '">' + escapeHtml(relTxt) + '</span>' +
           '<b class="peek-dates">' + escapeHtml(rangeStr) + '</b>' +
         '</div>' +
-        '<div class="wk-badge sm" style="--s:' + col.solid + '"><span>Week</span><strong>' + weekNum + '</strong></div>' +
+        '<div class="wk-badge sm" style="--s:' + col.solid + '"><span>' + escapeHtml(t('weekWord')) + '</span><strong>' + num(weekNum) + '</strong></div>' +
       '</div>' +
       '<div class="peek-chips">' +
-        '<span class="peek-chip"><i style="background:' + col.solid + '"></i>' + escapeHtml(season.name) + '</span>' +
+        '<span class="peek-chip">' + icons.seasonSvg(season.key, col.solid, 13) + escapeHtml(season.name) + '</span>' +
         moonPill +
       '</div>' +
       noteHtml +
       rateHtml +
-      '<button type="button" data-po="1" class="peek-open-bar">Open week →</button>';
+      '<button type="button" data-po="1" class="peek-open-bar">' + escapeHtml(t('openWeek')) + '</button>';
   }
 
   function openPeek(row) {
@@ -1631,8 +1774,6 @@
     var maxY = Math.max(minY, calRect.height - cardH - 10);
     var gap = 10;
 
-    /* Apple HIG Popover Positioning: anchor directly adjacent (above or below) the pressed row
-       so visual connection is immediate and the pressed row is never obscured. */
     var spaceAbove = rowTopInCal - minY;
     var spaceBelow = (calRect.height - 10) - rowBotInCal;
     var topY;
@@ -1710,7 +1851,6 @@
       }
     });
 
-    /* Android-native press & hold (380ms) on any week or day -> contextual peek card */
     ui.list.addEventListener('pointerdown', function (e) {
       if (!e.isPrimary || (e.pointerType === 'mouse' && e.button)) return;
       var row = e.target.closest('.row');
@@ -1740,7 +1880,20 @@
       if (e.key === 'Escape' && peekState) closePeek();
     });
 
-    /* Jitter-free scrubber pan with single floating HUD + Monday-aligned highlight tag */
+    /* Desktop hover wave magnification on scrubber strip */
+    ui.strip.addEventListener('pointermove', function (e) {
+      if (e.pointerType !== 'mouse' || scrubIndex >= 0) return;
+      var count = ui.strip.children.length;
+      var rect = ui.strip.getBoundingClientRect();
+      if (!count || rect.width <= 0) return;
+      var exact = ((e.clientX - rect.left) / rect.width) * count - 0.5;
+      applyStripWave(Math.max(0, Math.min(count - 1, exact)));
+    });
+    ui.strip.addEventListener('pointerleave', function () {
+      if (scrubIndex < 0) clearStripWave();
+    });
+
+    /* Jitter-free wave-magnified scrubber pan */
     gestures.pan(ui.strip, {
       now: true,
       go: function (d) {
@@ -1754,13 +1907,14 @@
         var count = ui.strip.children.length;
         var rect = stripRect || ui.strip.getBoundingClientRect();
         if (!count || rect.width <= 0) return;
+        var exactPos = ((e.clientX - rect.left) / rect.width) * count - 0.5;
+        applyStripWave(Math.max(0, Math.min(count - 1, exactPos)));
         var i = Math.min(count - 1, Math.max(0, Math.floor((e.clientX - rect.left) / rect.width * count)));
         var nowT = performance.now();
         var dt = Math.max(1, nowT - scrubLastT);
-        var speed = Math.abs(e.clientX - scrubLastX) / dt; /* px per ms */
+        var speed = Math.abs(e.clientX - scrubLastX) / dt;
         scrubLastX = e.clientX;
         scrubLastT = nowT;
-        /* Snappy-yet-synced damping: stays locked to finger without floaty lag */
         scrubLerp = Math.max(0.20, Math.min(0.46, 0.20 + speed * 0.24));
         if (i === scrubIndex) return;
         scrubIndex = i;
@@ -1803,7 +1957,6 @@
                 scrubCamFrame = 0;
                 return;
               }
-              /* Tightly synced camera: glides smoothly without trailing behind thumb */
               var distFactor = Math.min(0.16, Math.abs(diff) / 1800);
               var alpha = Math.min(0.52, scrubLerp + distFactor);
               ui.list.scrollTop += diff * alpha;
@@ -1815,6 +1968,7 @@
       up: function () {
         scrubIndex = -1;
         stripRect = null;
+        clearStripWave();
         if (scrubTargetTop !== null && ui.list) {
           cancelAnimationFrame(scrubCamFrame);
           scrubCamFrame = 0;
@@ -1831,7 +1985,7 @@
       }
     });
 
-    /* Pager pan excluding scrubber strip, mouse textarea drags, and Android 24px edge back zone */
+    /* Zero-jitter GPU pager pan (fixed ui.track reference) */
     gestures.pan(ui.pager, {
       ok: function (e) {
         var vw = window.innerWidth || document.documentElement.clientWidth || 0;
@@ -1874,7 +2028,6 @@
       }
     });
 
-    /* Safe multi-tab sync even when a bottom sheet is currently open */
     window.addEventListener('storage', function (e) {
       if (e.key !== store.STORAGE_KEY || !e.newValue) return;
       try {
@@ -1885,11 +2038,12 @@
           if (diff.structureChanged) {
             pendingSync = diff;
             activeSheet.shut(false, false);
-            showToast('Calendar settings updated in another tab.');
+            showToast(t('toastTabSync'));
           } else {
             if (diff.appearanceChanged) {
               colors.clearCache();
               applyTheme();
+              applyLocale();
             }
             if (activeSheet.syncFromState) activeSheet.syncFromState();
             pendingSync = diff;
@@ -1900,7 +2054,6 @@
       } catch (err) {}
     });
 
-    /* rAF-throttled resize cancels in-flight tab transition and refreshes scroll cache */
     window.addEventListener('resize', function () {
       if (resizeFrame) return;
       resizeFrame = requestAnimationFrame(function () {
@@ -1918,7 +2071,6 @@
     });
   }
 
-  /* Roll over at midnight — never while user is typing or has a sheet open */
   function dayCheck() {
     var nextToday = dates.todayUtcMs();
     if (nextToday === todayMs) return;
@@ -1928,7 +2080,6 @@
     applyStateTransition({ structure: true, appearance: false });
   }
 
-  /* Register offline-first Service Worker safely only on http/https origins */
   function registerOfflineWorker() {
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
       navigator.serviceWorker.register('./sw.js').catch(function () {});
@@ -1937,7 +2088,7 @@
 
   /* ---------- Boot ---------- */
   store.setSaveErrorHandler(function () {
-    showToast('Could not save changes — device storage may be full or restricted.', 4500);
+    showToast(t('toastSaveErr'), 4500);
   });
   store.load();
   applyTheme();
