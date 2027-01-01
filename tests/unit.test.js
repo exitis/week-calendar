@@ -426,4 +426,28 @@ test('i18n & icons: Hindi Devanagari/Roman numerals, English Indian/Standard nam
   state.data.numerals = 'devanagari';
 });
 
+test('state: monthHighlight defaults off and validates palette across backup round-trip', () => {
+  localStorage.removeItem('wc_v4');
+  state.load();
+  assert.strictEqual(state.data.monthHighlight, 0);
+  assert.strictEqual(state.data.monthPalette, 'stone');
+
+  const parsed = state.parseSettingsBackup(JSON.stringify({
+    monthHighlight: 1,
+    monthPalette: 'sage'
+  }));
+  assert.strictEqual(parsed.monthHighlight, 1);
+  assert.strictEqual(parsed.monthPalette, 'sage');
+  state.applySettingsBackup(parsed);
+  assert.strictEqual(state.data.monthHighlight, 1);
+  assert.strictEqual(state.data.monthPalette, 'sage');
+
+  const exp = JSON.parse(state.exportSettingsBackup());
+  assert.strictEqual(exp.monthHighlight, 1);
+  assert.strictEqual(exp.monthPalette, 'sage');
+
+  // Invalid palette rejected cleanly
+  assert.throws(() => state.parseSettingsBackup(JSON.stringify({ monthPalette: 'neon' })), /No valid/);
+});
+
 console.log(`\nALL ${passed} UNIT TEST SUITES PASSED.`);

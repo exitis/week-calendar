@@ -16,6 +16,7 @@
   var VALID_LANGS = ['en', 'hi'];
   var VALID_NUMERALS = ['devanagari', 'roman'];
   var VALID_TERMS = ['indian', 'standard'];
+  var VALID_MONTH_PALETTES = ['stone', 'sage', 'sky', 'season'];
 
   var saveTimer = 0;
   var onSaveError = null;
@@ -29,6 +30,8 @@
     terms: 'indian',
     hemi: 'in',
     lunar: 1,
+    monthHighlight: 0,
+    monthPalette: 'stone',
     guideDone: 0,
     notes: {},
     rate: {},
@@ -112,6 +115,8 @@
     if (VALID_TERMS.indexOf(target.terms) < 0) target.terms = 'indian';
     if (VALID_HEMI.indexOf(target.hemi) < 0) target.hemi = 'in';
     target.lunar = target.lunar === 0 || target.lunar === false ? 0 : 1;
+    target.monthHighlight = target.monthHighlight === 1 || target.monthHighlight === true || target.monthHighlight === '1' ? 1 : 0;
+    if (VALID_MONTH_PALETTES.indexOf(target.monthPalette) < 0) target.monthPalette = 'stone';
     target.guideDone = target.guideDone === 1 || target.guideDone === true ? 1 : 0;
   }
 
@@ -127,6 +132,8 @@
       if (saved.terms !== undefined) state.terms = saved.terms;
       if (saved.hemi !== undefined) state.hemi = saved.hemi;
       if (saved.lunar !== undefined) state.lunar = saved.lunar;
+      if (saved.monthHighlight !== undefined) state.monthHighlight = saved.monthHighlight;
+      if (saved.monthPalette !== undefined) state.monthPalette = saved.monthPalette;
       if (saved.guideDone !== undefined) state.guideDone = saved.guideDone;
       if (saved.notes !== undefined) state.notes = saved.notes;
       if (saved.rate !== undefined) state.rate = saved.rate;
@@ -272,6 +279,8 @@
       terms: state.terms,
       hemi: state.hemi === 'auto' ? 'in' : state.hemi,
       lunar: state.lunar,
+      monthHighlight: state.monthHighlight,
+      monthPalette: state.monthPalette,
       mode: state.mode,
       start: state.start
     }, null, 2);
@@ -296,6 +305,14 @@
       out.lunar = (parsed.lunar === 0 || parsed.lunar === false || parsed.lunar === '0') ? 0 : 1;
       count++;
     }
+    if (parsed.monthHighlight !== undefined) {
+      out.monthHighlight = (parsed.monthHighlight === 1 || parsed.monthHighlight === true || parsed.monthHighlight === '1') ? 1 : 0;
+      count++;
+    }
+    if (VALID_MONTH_PALETTES.indexOf(parsed.monthPalette) >= 0) {
+      out.monthPalette = parsed.monthPalette;
+      count++;
+    }
     if (parsed.mode === 'iso' || parsed.mode === 'jan1') { out.mode = parsed.mode; count++; }
     if (parsed.start === 0 || parsed.start === 1 || parsed.start === '0' || parsed.start === '1') {
       out.start = +parsed.start === 0 ? 0 : 1;
@@ -316,6 +333,8 @@
     var oldTerms = state.terms;
     var oldHemi = state.hemi;
     var oldLunar = state.lunar;
+    var oldMH = state.monthHighlight;
+    var oldMP = state.monthPalette;
 
     if (settings.theme !== undefined) state.theme = settings.theme;
     if (settings.lang !== undefined) state.lang = settings.lang;
@@ -323,6 +342,8 @@
     if (settings.terms !== undefined) state.terms = settings.terms;
     if (settings.hemi !== undefined) state.hemi = settings.hemi;
     if (settings.lunar !== undefined) state.lunar = settings.lunar;
+    if (settings.monthHighlight !== undefined) state.monthHighlight = settings.monthHighlight;
+    if (settings.monthPalette !== undefined) state.monthPalette = settings.monthPalette;
     if (settings.mode !== undefined) state.mode = settings.mode;
     if (settings.start !== undefined) state.start = settings.start;
     normalizeSettings(state);
@@ -333,7 +354,7 @@
 
     return {
       structureChanged: oldMode !== state.mode || oldStart !== state.start,
-      appearanceChanged: oldTheme !== state.theme || oldHemi !== state.hemi || oldLunar !== state.lunar || oldLang !== state.lang || oldNum !== state.numerals || oldTerms !== state.terms
+      appearanceChanged: oldTheme !== state.theme || oldHemi !== state.hemi || oldLunar !== state.lunar || oldLang !== state.lang || oldNum !== state.numerals || oldTerms !== state.terms || oldMH !== state.monthHighlight || oldMP !== state.monthPalette
     };
   }
 
@@ -353,6 +374,8 @@
     var prevTerms = state.terms;
     var prevHemi = state.hemi;
     var prevLunar = state.lunar;
+    var prevMH = state.monthHighlight;
+    var prevMP = state.monthPalette;
 
     state.notes = cleaned.notes;
     state.rate = cleaned.rate;
@@ -364,11 +387,13 @@
     if (next.terms !== undefined) state.terms = next.terms;
     if (next.hemi !== undefined) state.hemi = next.hemi;
     if (next.lunar !== undefined) state.lunar = next.lunar;
+    if (next.monthHighlight !== undefined) state.monthHighlight = next.monthHighlight;
+    if (next.monthPalette !== undefined) state.monthPalette = next.monthPalette;
     normalizeSettings(state);
 
     return {
       structureChanged: prevMode !== state.mode || prevStart !== state.start,
-      appearanceChanged: prevTheme !== state.theme || prevHemi !== state.hemi || prevLunar !== state.lunar || prevLang !== state.lang || prevNum !== state.numerals || prevTerms !== state.terms
+      appearanceChanged: prevTheme !== state.theme || prevHemi !== state.hemi || prevLunar !== state.lunar || prevLang !== state.lang || prevNum !== state.numerals || prevTerms !== state.terms || prevMH !== state.monthHighlight || prevMP !== state.monthPalette
     };
   }
 
