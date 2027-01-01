@@ -3,7 +3,7 @@
  Pre-caches all core local assets on install and serves stale-while-revalidate
  so the app opens instantaneously with zero internet connection.
 */
-var CACHE_NAME = 'week-calendar-v47';
+var CACHE_NAME = 'week-calendar-v48';
 var CORE_ASSETS = [
   './',
   './index.html',
@@ -12,6 +12,7 @@ var CORE_ASSETS = [
   './icon.svg',
   './manifest.webmanifest',
   './js/i18n.js',
+  './js/icons.js',
   './js/dates.js',
   './js/lunar.js',
   './js/colors.js',

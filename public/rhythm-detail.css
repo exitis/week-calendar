@@ -279,6 +279,47 @@ html.wc-splash-revealing #app .pager {
   padding-top: 16px;
   border-top: 1px solid var(--line);
 }
+.wk-star-seg {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+.wk-star-seg.off {
+  opacity: 0.45;
+  pointer-events: none;
+}
+.wk-star-btn {
+  border: 0;
+  background: transparent;
+  padding: 4px;
+  cursor: pointer;
+  line-height: 0;
+  color: var(--mute);
+  transition: color var(--t2) var(--ez), transform var(--t1) var(--ez);
+}
+.wk-star-btn .wk-star-ico {
+  width: var(--star-sz, 22px);
+  height: var(--star-sz, 22px);
+  fill: currentColor;
+}
+.wk-star-btn.lit {
+  color: var(--lun-full, #d99b26);
+}
+.wk-star-btn.exact .wk-star-ico {
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--lun-full, #d99b26) 45%, transparent));
+}
+.wk-star-btn:active {
+  transform: scale(0.94);
+}
+.wt-star-demo .wk-star-seg {
+  justify-content: center;
+}
+.wt-star-demo .wk-star-btn.lit {
+  color: var(--lun-full, #d99b26);
+}
 
 /* ═══════════════════════════════════════════════════════════════════════════
    4. BORDERLESS ATMOSPHERIC FLOATING WHEELS — Connected Origin Transition
