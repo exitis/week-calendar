@@ -19,8 +19,9 @@
   var SYNODIC = 29.530588853;
   var DAY_MS = 86400000;
 
-  var activeView = null;
-  var activeHost = null;
+  var activeDrawer = null;
+  var activeGrid = null;
+  var activeKind = null;
   var prevFocus = null;
   var uidCounter = 0;
 
@@ -1070,40 +1071,47 @@
      IN-PAGE SLIDE VIEW LIFECYCLE (Inside #p1 or Week Sheet — Zero Full Blur!)
      ═════════════════════════════════════════════════════════════════════════ */
   function onKeyDown(e) {
-    if (!activeView) return;
+    if (!activeDrawer) return;
     if (e.key === 'Escape') {
       e.preventDefault();
       closeActive();
     }
   }
 
+  function syncTileStates(grid, openKind) {
+    if (!grid) return;
+    var tiles = grid.querySelectorAll('.rt-tile[data-rt]');
+    for (var i = 0; i < tiles.length; i++) {
+      var k = tiles[i].getAttribute('data-rt');
+      var on = !!openKind && k === openKind;
+      tiles[i].classList.toggle('is-active', on);
+      tiles[i].setAttribute('aria-expanded', String(on));
+    }
+  }
+
   function closeActive(immediate) {
-    if (!activeView) return false;
-    var view = activeView;
-    var host = activeHost;
-    activeView = null;
-    activeHost = null;
-    if (view._stopDriver) {
-      try { view._stopDriver(); } catch (_) {}
+    if (!activeDrawer) return false;
+    var drawer = activeDrawer;
+    var grid = activeGrid;
+    activeDrawer = null;
+    activeGrid = null;
+    activeKind = null;
+    if (drawer._stopDriver) {
+      try { drawer._stopDriver(); } catch (_) {}
     }
     document.removeEventListener('keydown', onKeyDown, true);
-    if (host) {
-      host.classList.remove('rh-view-open');
-    }
+    syncTileStates(grid, null);
     if (immediate || prefersReducedMotion()) {
-      if (view.parentNode) view.parentNode.removeChild(view);
+      if (drawer.parentNode) drawer.parentNode.removeChild(drawer);
       prevFocus = null;
       return true;
     }
-    view.classList.remove('is-open');
-    view.classList.add('is-closing');
+    drawer.classList.remove('is-open');
+    drawer.classList.add('is-closing');
     setTimeout(function () {
-      if (view.parentNode) view.parentNode.removeChild(view);
-      if (prevFocus && typeof prevFocus.focus === 'function' && document.contains(prevFocus)) {
-        try { prevFocus.focus({ preventScroll: true }); } catch (_) {}
-      }
+      if (drawer.parentNode) drawer.parentNode.removeChild(drawer);
       prevFocus = null;
-    }, 200);
+    }, 230);
     return true;
   }
 
@@ -1112,90 +1120,90 @@
     var t = i18n.t;
     opts = opts || {};
 
-    /* Determine inline host: inside Week Sheet (.sh) if triggered from one, else Current Week (#p1) */
-    var sheetHost = triggerEl && triggerEl.closest ? triggerEl.closest('.sh') : null;
-    var host = sheetHost || document.getElementById('p1') || document.body;
-    var inSheet = !!sheetHost;
-
-    if (activeView) closeActive(true);
-    prevFocus = triggerEl || document.activeElement;
+    var grid = (triggerEl && triggerEl.closest && triggerEl.closest('.wk-rhythm-grid')) ||
+      document.querySelector('#p1 .wk-rhythm-grid');
+    if (!grid || !grid.parentNode) return;
 
     var curKind = (kind === 'moon' && opts.lunarOn !== false) ? 'moon' : 'season';
-    var view = htmlEl('div', 'rh-inline-view' + (inSheet ? ' rh-in-sheet' : ''));
-    view.setAttribute('role', 'region');
-    view.setAttribute('aria-label', curKind === 'season' ? t('seasonWheelAria') : t('moonWheelAria'));
 
-    /* Top inline nav: Back button + Season / Moon segmented switcher */
-    var nav = htmlEl('div', 'rh-nav');
-    var backBtn = htmlEl('button', 'rh-back-btn');
-    backBtn.type = 'button';
-    backBtn.innerHTML =
-      '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-      '<path d="M15 18l-6-6 6-6"/></svg>' +
-      '<span>' + t('wtBack') + '</span>';
-    backBtn.addEventListener('click', function () {
+    /* If same drawer & same kind is already open, collapse smoothly (toggle behavior) */
+    if (activeDrawer && activeGrid === grid && activeKind === curKind && document.contains(activeDrawer)) {
+      closeActive(false);
+      return;
+    }
+
+    /* If same drawer is already open on the other kind, cross-fade in place without collapsing! */
+    if (activeDrawer && activeGrid === grid && document.contains(activeDrawer)) {
+      var bodyEl = activeDrawer.querySelector('.rh-drawer-body');
+      activeKind = curKind;
+      syncTileStates(grid, curKind);
+      activeDrawer.setAttribute('aria-label', curKind === 'season' ? t('seasonWheelAria') : t('moonWheelAria'));
+      if (activeDrawer._stopDriver) {
+        try { activeDrawer._stopDriver(); } catch (_) {}
+      }
+      var swapCard = function () {
+        if (!activeDrawer || !bodyEl) return;
+        while (bodyEl.firstChild) bodyEl.removeChild(bodyEl.firstChild);
+        var nextCard = (curKind === 'season') ? buildSeasonCard(opts) : buildMoonCard(opts);
+        activeDrawer._stopDriver = nextCard._stopDriver;
+        bodyEl.appendChild(nextCard);
+        bodyEl.classList.remove('is-swapping');
+      };
+      if (prefersReducedMotion() || !bodyEl) {
+        swapCard();
+      } else {
+        bodyEl.classList.add('is-swapping');
+        setTimeout(swapCard, 110);
+      }
+      return;
+    }
+
+    if (activeDrawer) closeActive(true);
+    prevFocus = triggerEl || document.activeElement;
+
+    var drawer = htmlEl('div', 'rh-drawer');
+    drawer.setAttribute('role', 'region');
+    drawer.setAttribute('aria-label', curKind === 'season' ? t('seasonWheelAria') : t('moonWheelAria'));
+
+    var clip = htmlEl('div', 'rh-drawer-clip');
+    var cardShell = htmlEl('div', 'rh-drawer-card');
+
+    var closeBtn = htmlEl('button', 'rh-drawer-close');
+    closeBtn.type = 'button';
+    closeBtn.setAttribute('aria-label', t('close'));
+    closeBtn.innerHTML =
+      '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">' +
+      '<path d="M18 6L6 18M6 6l12 12"/></svg>';
+    closeBtn.addEventListener('click', function (ev) {
+      ev.stopPropagation();
       tickHaptic();
-      closeActive();
+      closeActive(false);
     });
-    nav.appendChild(backBtn);
 
-    var body = htmlEl('div', 'rh-inline-body');
-    var segBtns = [];
+    var body = htmlEl('div', 'rh-drawer-body');
+    var card = (curKind === 'season') ? buildSeasonCard(opts) : buildMoonCard(opts);
+    drawer._stopDriver = card._stopDriver;
+    body.appendChild(card);
 
-    function mountKind(nextKind) {
-      if (view._stopDriver) {
-        try { view._stopDriver(); } catch (_) {}
-      }
-      curKind = nextKind;
-      view.setAttribute('aria-label', curKind === 'season' ? t('seasonWheelAria') : t('moonWheelAria'));
-      while (body.firstChild) body.removeChild(body.firstChild);
-      var card = (curKind === 'season') ? buildSeasonCard(opts) : buildMoonCard(opts);
-      view._stopDriver = card._stopDriver;
-      body.appendChild(card);
-      for (var i = 0; i < segBtns.length; i++) {
-        var on = segBtns[i].dataset.k === curKind;
-        segBtns[i].classList.toggle('on', on);
-        segBtns[i].setAttribute('aria-pressed', String(on));
-      }
-    }
+    cardShell.appendChild(closeBtn);
+    cardShell.appendChild(body);
+    clip.appendChild(cardShell);
+    drawer.appendChild(clip);
 
-    if (opts.lunarOn !== false) {
-      var seg = htmlEl('div', 'rh-seg');
-      seg.setAttribute('role', 'group');
-      var bSea = htmlEl('button', 'rh-seg-btn', t('season'));
-      bSea.type = 'button';
-      bSea.dataset.k = 'season';
-      var bMoon = htmlEl('button', 'rh-seg-btn', t('moon'));
-      bMoon.type = 'button';
-      bMoon.dataset.k = 'moon';
-      bSea.addEventListener('click', function () {
-        if (curKind !== 'season') { tickHaptic(); mountKind('season'); }
-      });
-      bMoon.addEventListener('click', function () {
-        if (curKind !== 'moon') { tickHaptic(); mountKind('moon'); }
-      });
-      seg.appendChild(bSea);
-      seg.appendChild(bMoon);
-      segBtns.push(bSea, bMoon);
-      nav.appendChild(seg);
-    }
+    /* Mount directly below .wk-rhythm-grid inside .wk-hero (seamless in-place flow) */
+    grid.parentNode.insertBefore(drawer, grid.nextSibling);
 
-    view.appendChild(nav);
-    view.appendChild(body);
-    mountKind(curKind);
-
-    host.appendChild(view);
-    if (!inSheet) {
-      host.scrollTop = 0;
-      host.classList.add('rh-view-open');
-    }
-    activeView = view;
-    activeHost = host;
+    activeDrawer = drawer;
+    activeGrid = grid;
+    activeKind = curKind;
+    syncTileStates(grid, curKind);
     document.addEventListener('keydown', onKeyDown, true);
 
     requestAnimationFrame(function () {
       requestAnimationFrame(function () {
-        if (activeView === view) view.classList.add('is-open');
+        if (activeDrawer === drawer) {
+          drawer.classList.add('is-open');
+        }
       });
     });
   }
@@ -1205,6 +1213,7 @@
     var tiles = container.querySelectorAll('.rt-tile[data-rt]');
     for (var i = 0; i < tiles.length; i++) {
       var tile = tiles[i];
+      tile.setAttribute('aria-expanded', 'false');
       var head = tile.querySelector('.rt-head');
       if (head && !head.querySelector('.rt-tap-cue')) {
         var oldBadge = head.querySelector('.rt-badge');
@@ -1213,8 +1222,8 @@
         cue.className = 'rt-tap-cue';
         cue.setAttribute('aria-hidden', 'true');
         cue.innerHTML =
-          '<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">' +
-          '<path d="M5.5 10.5L10.5 5.5M6.5 5.5H10.5V9.5"/>' +
+          '<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+          '<path d="M4.2 6.2L8 10L11.8 6.2"/>' +
           '</svg>';
         head.appendChild(cue);
       }
@@ -1247,6 +1256,6 @@
     bindTiles: bindTiles,
     openLens: openLens,
     closeActive: closeActive,
-    isOpen: function () { return !!activeView; }
+    isOpen: function () { return !!activeDrawer; }
   };
 })(window);
