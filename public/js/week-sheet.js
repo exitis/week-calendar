@@ -1,11 +1,8 @@
 /*
  Unified Week Inspector & Editor Sheet:
- - Shares the exact same visual card architecture (.wk-hero, .wk-badge, .days, .wk-rhythm,
-   Rating bar, Rich auto-save Notes) as the Current Week tab for 100% visual consistency
- - Clean pinned header with featherweight prev/next chevrons, subtle "Today" jump when away,
-   and primary circular × close button (no redundant Done bar)
- - Prominent relative-time chip ("3 weeks ago" / "This week" / "In 2 weeks") inside Hero Card
- - Opens expanded by default via WC.sheet with smooth swipe navigation & frosted scroll blur
+ - Shares exact card architecture (.wk-hero, .wk-badge, .days, .wk-rhythm,
+   3-Star Rating bar, Rich auto-save Notes) with Current Week tab
+ - Full English & pure Devanagari Hindi localization via WC.i18n
 */
 (function (root) {
   'use strict';
@@ -22,6 +19,10 @@
     var store = WC.state;
     var gestures = WC.gestures;
     var sheet = WC.sheet;
+    var i18n = WC.i18n;
+    var icons = WC.icons;
+    var t = i18n.t;
+    var num = i18n.num;
     var M = WC.motion;
     var S = store.data;
 
@@ -38,13 +39,13 @@
       headerHtml:
         '<div class="wk-bar">' +
           '<div class="wk-nav">' +
-            '<button class="wk-arrow" id="wk-prev" data-g="-1" aria-label="Previous week">' + CHEV_PREV + '</button>' +
-            '<h3 id="wk-title">Week <span class="tk" id="tn"></span></h3>' +
-            '<button class="wk-arrow" id="wk-next" data-g="1" aria-label="Next week">' + CHEV_NEXT + '</button>' +
+            '<button class="wk-arrow" id="wk-prev" data-g="-1" aria-label="' + t('prevWeek') + '">' + CHEV_PREV + '</button>' +
+            '<h3 id="wk-title">' + t('weekWord') + ' <span class="tk" id="tn"></span></h3>' +
+            '<button class="wk-arrow" id="wk-next" data-g="1" aria-label="' + t('nextWeek') + '">' + CHEV_NEXT + '</button>' +
           '</div>' +
           '<div class="wk-actions">' +
-            '<button class="wk-jump" id="tw" data-g="t">This week</button>' +
-            '<button class="sh-x" data-g="0" aria-label="Close week details">' + ICON_CLOSE + '</button>' +
+            '<button class="wk-jump" id="tw" data-g="t">' + t('thisWeek') + '</button>' +
+            '<button class="sh-x" data-g="0" aria-label="' + t('closeWeekDetails') + '">' + ICON_CLOSE + '</button>' +
           '</div>' +
         '</div>',
       bodyHtml:
@@ -55,23 +56,19 @@
                 '<span class="wk-rel" id="cp"></span>' +
                 '<b class="wk-dates" id="wk-dates"></b>' +
               '</div>' +
-              '<div class="wk-badge" id="wk-badge"><span>Week</span><strong id="wk-bn"></strong></div>' +
+              '<div class="wk-badge" id="wk-badge"><span>' + t('weekWord') + '</span><strong id="wk-bn"></strong></div>' +
             '</div>' +
             '<div class="dw"><div class="days" id="dy">' + ctx.renderDayCards(year, weekNum) + '</div></div>' +
             '<div id="wk-rhythm"></div>' +
           '</div>' +
           '<div class="wk-body" id="wk-body">' +
             '<div class="wk-notes-block">' +
-              '<div class="q wk-q-first">Notes</div>' +
-              WC.richNote.renderHtml('nt', 'What matters most this week? Capture your focus, small wins, or reflections…', '') +
+              '<div class="q wk-q-first">' + t('notes') + '</div>' +
+              WC.richNote.renderHtml('nt', t('notePh', { w: weekNum }), '') +
             '</div>' +
-            '<div class="wk-rate-block">' +
-              '<div class="q" id="wk-rq">Rate this week</div>' +
-              '<div class="seg wk-rate-seg" id="sg" role="group" aria-label="Week rating">' +
-              '<button data-r="1">Rough</button>' +
-              '<button data-r="2">Okay</button>' +
-              '<button data-r="3">Strong</button>' +
-              '</div>' +
+            '<div class="wk-rate-block wk-rate-inline">' +
+              '<div class="q" id="wk-rq">' + t('rateWeek') + '</div>' +
+              icons.renderStarsHtml({ id: 'sg', rate: 0, ariaLabel: t('weekRatingAria'), size: 22 }) +
             '</div>' +
           '</div>' +
         '</div>',
@@ -122,8 +119,6 @@
       );
     }
 
-
-
     function updateHeader(dir) {
       var start = ctx.weekStartMs(year, weekNum);
       var end = start + 6 * dates.DAY_MS;
@@ -132,11 +127,11 @@
       var season = dates.seasonInfo(mid, S.hemi);
       var totalWeeks = dates.weeksInYear(year, S.mode, S.start);
 
-      sheet.rollText($('tn'), weekNum, dir);
+      sheet.rollText($('tn'), num(weekNum), dir);
       var heroEl = $('wk-hero');
       if (heroEl) heroEl.style.setProperty('--s', col.solid);
       if (badgeEl) badgeEl.style.setProperty('--s', col.solid);
-      if (badgeNumEl) badgeNumEl.textContent = String(weekNum);
+      if (badgeNumEl) badgeNumEl.textContent = num(weekNum);
 
       if (relEl) {
         relEl.textContent = dates.relativeWeekLabel(weekDiff);
@@ -144,7 +139,7 @@
       }
 
       if (datesEl) {
-        var rangeText = dates.formatShortDate(start) + ' – ' + dates.formatShortDate(end) + ', ' + year;
+        var rangeText = dates.formatShortDate(start) + ' – ' + dates.formatShortDate(end) + ', ' + num(year);
         datesEl.textContent = rangeText;
         syncSlideFade(datesEl, dir, 10);
       }
@@ -158,38 +153,42 @@
           var midLun = lunar.dayInfo(mid);
           if (sum.event === 'full') {
             mKind = 'full';
-            mBadge = 'Full Moon';
-            mMain = 'Purnima · ' + sum.dayLabel;
-            mSub = '100% illuminated';
+            mBadge = i18n.fullMoonName();
+            mMain = i18n.fullMoonName() + ' · ' + sum.dayLabel;
+            mSub = t('illuminated100');
             mIllum = 100;
           } else if (sum.event === 'new') {
             mKind = 'new';
-            mBadge = 'New Moon';
-            mMain = 'Amavasya · ' + sum.dayLabel;
-            mSub = 'Dark moon night';
+            mBadge = i18n.newMoonName();
+            mMain = i18n.newMoonName() + ' · ' + sum.dayLabel;
+            mSub = t('darkMoonNight');
             mIllum = 0;
           } else if (weekDiff === 0 && lunar.liveInfo) {
             var live = lunar.liveInfo(dates.todayUtcMs());
             mKind = live.paksha === 'Shukla' ? 'waxing' : 'waning';
-            mBadge = 'Tithi ' + live.pakshaDay + '/15';
+            mBadge = i18n.tithiUnit() + ' ' + num(live.pakshaDay) + '/' + num(15);
             mMain = live.label;
-            mSub = 'Today · ' + (live.paksha === 'Shukla' ? 'Waxing' : 'Waning') + ' · ' + live.illum + '% lit';
+            mSub = t('todayTrendLit', { trend: live.trend, n: live.illum });
             mIllum = live.illum;
             mEl = lunar.elongationAt(Date.now());
           } else {
             var isShukla = midLun.paksha === 'Shukla';
             mKind = isShukla ? 'waxing' : 'waning';
-            mBadge = isShukla ? 'Shukla' : 'Krishna';
-            mMain = isShukla ? 'Waxing Moon' : 'Waning Moon';
-            mSub = isShukla ? 'Growing toward Purnima' : 'Waning toward Amavasya';
+            mBadge = i18n.pakshaName(midLun.paksha);
+            mMain = isShukla ? t('waxingMoon') : t('waningMoon');
+            mSub = isShukla
+              ? t('growingFull', { full: i18n.fullMoonName() })
+              : t('waningNew', { new: i18n.newMoonName() });
             mIllum = midLun.illum;
             mEl = lunar.elongationAt(mid);
           }
         }
+        var wkOfStr = t('weekOfTotal', { w: weekNum, tot: totalWeeks });
         rhythmEl.innerHTML = ctx.renderRhythmTiles({
           color: col.solid,
+          seasonKey: season.key,
           seasonName: season.name,
-          seasonSub: 'Week ' + weekNum + ' of ' + totalWeeks,
+          seasonSub: wkOfStr,
           moonKind: mKind,
           moonBadge: mBadge,
           moonMain: mMain,
@@ -200,7 +199,7 @@
           WC.rhythmDetail.bindTiles(rhythmGrid, ctx.rhythmDetailOpts(
             mid,
             season.name,
-            'Week ' + weekNum + ' of ' + totalWeeks,
+            wkOfStr,
             mMain,
             mSub,
             mIllum,
@@ -213,7 +212,7 @@
         syncSlideFade(rhythmEl, dir, 12);
       }
 
-      if (rqEl) rqEl.textContent = 'Rate this week';
+      if (rqEl) rqEl.textContent = t('rateWeek');
       if (jumpBtn) jumpBtn.hidden = weekDiff === 0;
       prevBtn.disabled = !canStep(-1);
       nextBtn.disabled = !canStep(1);
@@ -225,12 +224,18 @@
 
     function syncRatingButtons() {
       var isFuture = weekDiff > 0;
+      var val = S.rate[key] || 0;
       ratingSeg.classList.toggle('off', isFuture);
+      ratingSeg.classList.remove('lvl-1', 'lvl-2', 'lvl-3');
+      if (val) ratingSeg.classList.add('lvl-' + val);
       ratingSeg.querySelectorAll('button').forEach(function (btn) {
-        var on = +btn.dataset.r === (S.rate[key] || 0);
-        btn.className = on ? 'on' : '';
+        var r = +btn.dataset.r;
+        var lit = r <= val;
+        var exact = r === val;
+        btn.classList.toggle('lit', lit);
+        btn.classList.toggle('exact', exact);
         btn.disabled = isFuture;
-        btn.setAttribute('aria-pressed', String(on));
+        btn.setAttribute('aria-pressed', String(exact));
         btn.setAttribute('aria-disabled', String(isFuture));
       });
     }
@@ -238,7 +243,7 @@
     function updateBody(dir) {
       var clean = WC.richNote.sanitize(S.notes[key] || '');
       noteEl.innerHTML = clean;
-      noteEl.setAttribute('data-ph', 'What matters most in Week ' + weekNum + '? Capture your focus, small wins, or reflections…');
+      noteEl.setAttribute('data-ph', t('notePh', { w: weekNum }));
       WC.richNote.updateStatus($('nt-st'), WC.richNote.textFromCleanHtml(clean), false);
       syncRatingButtons();
       syncSlideFade(bodyWrap, dir, 14);
@@ -385,7 +390,7 @@
       }
     };
 
-    WC.richNote.bind(noteEl, $('nt-st'), function (val, plain) { ctx.setNote(key, val, plain, true); }, null, false, function () { return 'Week ' + weekNum + ' · Notes'; }, function () { return S.notes[key] || ''; });
+    WC.richNote.bind(noteEl, $('nt-st'), function (val, plain) { ctx.setNote(key, val, plain, true); }, null, false, function () { return t('weekNotesTitle', { w: weekNum }); }, function () { return S.notes[key] || ''; });
 
     overlay.addEventListener('click', function (e) {
       var btn = e.target.closest('button');

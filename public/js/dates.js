@@ -3,7 +3,7 @@
  - India 6 Ritus (Shad Ritu: year-aware astronomical solstice + IMD 1971-2026 climate calibration)
  - Temperate 4 Seasons (Northern & Southern hemispheres via tropical year)
  All calendar maths use UTC-midnight millisecond timestamps so DST can never shift a day.
- Cached Intl.DateTimeFormat instances accept numeric timestamps directly (zero Date allocations).
+ Fully integrated with WC.i18n for English (Indian/Standard) & Hindi (Devanagari/Roman numerals).
 */
 (function (root) {
   'use strict';
@@ -20,26 +20,15 @@
   var SEASON_NAMES = ['Spring', 'Summer', 'Autumn', 'Winter'];
   var NEXT_EVENTS = ['summer solstice', 'autumn equinox', 'winter solstice', 'spring equinox'];
 
-  /*
-   India 6 Ritus — Year-aware calibration blending Drik Panchang (Sayan/tropical solar rhythm)
-   and IMD (1971-2026 North Indian plains climatology):
-   - Shishira (Peak Winter):   Dec 22 (Winter Solstice) – Feb 18
-   - Vasanta  (Spring):        Feb 19 – Apr 9  (spans Vernal Equinox Mar 20 & Holi)
-   - Grishma  (Summer):        Apr 10 – Jun 24 (IMD pre-monsoon heatwave through Summer Solstice)
-   - Varsha   (Monsoon):       Jun 25 – Sep 22 (IMD normal SW Monsoon onset to withdrawal / Equinox)
-   - Sharad   (Autumn):        Sep 23 – Nov 10 (Clear post-monsoon skies, Navratri/Diwali)
-   - Hemanta  (Pre-Winter):    Nov 11 – Dec 21 (Early winter chill, ends at Winter Solstice)
-  */
   var RITU_DEFS = [
-    { name: 'Shishira', desc: 'Peak Winter', month: 11, day: 22, nextName: 'Vasanta',  solstice: 'winter' },
-    { name: 'Vasanta',  desc: 'Spring',      month: 1,  day: 19, nextName: 'Grishma' },
-    { name: 'Grishma',  desc: 'Summer',      month: 3,  day: 10, nextName: 'Varsha' },
-    { name: 'Varsha',   desc: 'Monsoon',     month: 5,  day: 25, nextName: 'Sharad' },
-    { name: 'Sharad',   desc: 'Autumn',      month: 8,  day: 23, nextName: 'Hemanta' },
-    { name: 'Hemanta',  desc: 'Pre-Winter',  month: 10, day: 11, nextName: 'Shishira' }
+    { key: 'shishira', name: 'Shishira', desc: 'Peak Winter', month: 11, day: 22, nextKey: 'vasanta',  nextName: 'Vasanta',  solstice: 'winter' },
+    { key: 'vasanta',  name: 'Vasanta',  desc: 'Spring',      month: 1,  day: 19, nextKey: 'grishma',  nextName: 'Grishma' },
+    { key: 'grishma',  name: 'Grishma',  desc: 'Summer',      month: 3,  day: 10, nextKey: 'varsha',   nextName: 'Varsha' },
+    { key: 'varsha',   name: 'Varsha',   desc: 'Monsoon',     month: 5,  day: 25, nextKey: 'sharad',   nextName: 'Sharad' },
+    { key: 'sharad',   name: 'Sharad',   desc: 'Autumn',      month: 8,  day: 23, nextKey: 'hemanta',  nextName: 'Hemanta' },
+    { key: 'hemanta',  name: 'Hemanta',  desc: 'Pre-Winter',  month: 10, day: 11, nextKey: 'shishira', nextName: 'Shishira' }
   ];
 
-  /* Cached UTC formatters */
   var fmtShort = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
   var fmtMonth = new Intl.DateTimeFormat('en-GB', { month: 'short', timeZone: 'UTC' });
   var fmtMonthLong = new Intl.DateTimeFormat('en-GB', { month: 'long', timeZone: 'UTC' });
@@ -89,7 +78,6 @@
     return Math.floor((Date.UTC(year, month0, day) - Date.UTC(year, 0, 1)) / DAY_MS);
   }
 
-  /* Astronomical Winter Solstice day in Dec (21 or 22) in IST (+5:30) for `year` */
   function winterSolsticeDecDay(year) {
     var wsUtc = MARCH_EQUINOX_2000 + (year - 2000 + 0.7534) * TROPICAL_YEAR_MS;
     var wsIst = new Date(wsUtc + 5.5 * 36e5);
@@ -99,35 +87,32 @@
 
   var rituYearCache = Object.create(null);
 
-  /* Returns chronological Jan-1..Dec-31 Ritu segments for a specific calendar year (leap-safe) */
   function getRitusForYear(year) {
     if (rituYearCache[year]) return rituYearCache[year];
     var total = daysInYear(year);
     var wsDay = winterSolsticeDecDay(year);
-    var dVas = doyOf(year, 1, 19);      /* Feb 19 */
-    var dGri = doyOf(year, 3, 10);      /* Apr 10 */
-    var dVar = doyOf(year, 5, 25);      /* Jun 25 */
-    var dSha = doyOf(year, 8, 23);      /* Sep 23 */
-    var dHem = doyOf(year, 10, 11);     /* Nov 11 */
-    var dShi2 = doyOf(year, 11, wsDay); /* Dec 21/22 (Winter Solstice) */
+    var dVas = doyOf(year, 1, 19);
+    var dGri = doyOf(year, 3, 10);
+    var dVar = doyOf(year, 5, 25);
+    var dSha = doyOf(year, 8, 23);
+    var dHem = doyOf(year, 10, 11);
+    var dShi2 = doyOf(year, 11, wsDay);
 
     var list = [
-      { name: 'Shishira', desc: 'Peak Winter', startDoy: 0,     endDoy: dVas - 1,  nextName: 'Vasanta',  wrapStartDoy: dShi2 },
-      { name: 'Vasanta',  desc: 'Spring',      startDoy: dVas,  endDoy: dGri - 1,  nextName: 'Grishma' },
-      { name: 'Grishma',  desc: 'Summer',      startDoy: dGri,  endDoy: dVar - 1,  nextName: 'Varsha' },
-      { name: 'Varsha',   desc: 'Monsoon',     startDoy: dVar,  endDoy: dSha - 1,  nextName: 'Sharad' },
-      { name: 'Sharad',   desc: 'Autumn',      startDoy: dSha,  endDoy: dHem - 1,  nextName: 'Hemanta' },
-      { name: 'Hemanta',  desc: 'Pre-Winter',  startDoy: dHem,  endDoy: dShi2 - 1, nextName: 'Shishira' },
-      { name: 'Shishira', desc: 'Peak Winter', startDoy: dShi2, endDoy: total - 1, nextName: 'Vasanta',  mergeInto: 0 }
+      { key: 'shishira', name: 'Shishira', desc: 'Peak Winter', startDoy: 0,     endDoy: dVas - 1,  nextKey: 'vasanta',  nextName: 'Vasanta',  wrapStartDoy: dShi2 },
+      { key: 'vasanta',  name: 'Vasanta',  desc: 'Spring',      startDoy: dVas,  endDoy: dGri - 1,  nextKey: 'grishma',  nextName: 'Grishma' },
+      { key: 'grishma',  name: 'Grishma',  desc: 'Summer',      startDoy: dGri,  endDoy: dVar - 1,  nextKey: 'varsha',   nextName: 'Varsha' },
+      { key: 'varsha',   name: 'Varsha',   desc: 'Monsoon',     startDoy: dVar,  endDoy: dSha - 1,  nextKey: 'sharad',   nextName: 'Sharad' },
+      { key: 'sharad',   name: 'Sharad',   desc: 'Autumn',      startDoy: dSha,  endDoy: dHem - 1,  nextKey: 'hemanta',  nextName: 'Hemanta' },
+      { key: 'hemanta',  name: 'Hemanta',  desc: 'Pre-Winter',  startDoy: dHem,  endDoy: dShi2 - 1, nextKey: 'shishira', nextName: 'Shishira' },
+      { key: 'shishira', name: 'Shishira', desc: 'Peak Winter', startDoy: dShi2, endDoy: total - 1, nextKey: 'vasanta',  nextName: 'Vasanta',  mergeInto: 0 }
     ];
     rituYearCache[year] = list;
     return list;
   }
 
-  /* Backward-compatible reference list for 2026 */
   var RITUS = getRitusForYear(2026).slice(0, 6);
 
-  /* UTC-midnight ms of the first day of Week 1 for week-year `year` */
   function weekOneStart(year, mode, startDay) {
     var isIso = mode === 'iso';
     var anchor = Date.UTC(year, 0, isIso ? 4 : 1);
@@ -153,12 +138,10 @@
     return [wy, wn];
   }
 
-  /*
-   Compute the exact visible header year & month range from first/last visible row metadata.
-   Guarantees monthShort and year ALWAYS come from the same calendar UTC date (never mixes
-   week-numbering year 2027 with Dec 2026 to emit "Dec '27").
-  */
   function computeVisibleRange(mFirst, mLast) {
+    var i18n = WC.i18n;
+    var num = i18n ? i18n.num : String;
+
     var sYr = mFirst.midCalYear;
     var sMoShort = mFirst.midMonthShort;
     var sMoLong = mFirst.midMonthLong;
@@ -169,10 +152,10 @@
     var eMoLong = useLastEnd ? mLast.endMonthLong : mLast.midMonthLong;
 
     var spansYears = sYr !== eYr;
-    var yrText = spansYears ? (sYr + ' – ' + eYr) : String(sYr);
+    var yrText = spansYears ? (num(sYr) + ' – ' + num(eYr)) : num(sYr);
     var monthText;
     if (spansYears) {
-      monthText = sMoShort + " '" + String(sYr).slice(-2) + ' – ' + eMoShort + " '" + String(eYr).slice(-2);
+      monthText = sMoShort + " '" + num(String(sYr).slice(-2)) + ' – ' + eMoShort + " '" + num(String(eYr).slice(-2));
     } else if (sMoLong === eMoLong) {
       monthText = sMoLong;
     } else {
@@ -206,6 +189,7 @@
   }
 
   function seasonInfo(ms, hemiPref) {
+    var i18n = WC.i18n;
     if (isIndiaModel(hemiPref)) {
       var y = new Date(ms).getUTCFullYear();
       var doy = dayOfYear(ms);
@@ -222,16 +206,18 @@
       }
       var daysUntil;
       if (idx === list.length - 1) {
-        /* Late-December Shishira wraps smoothly into next year's Vasanta (Feb 19) */
         var nextYearVas = getRitusForYear(y + 1)[1].startDoy;
         daysUntil = Math.max(1, (total - doy) + nextYearVas);
       } else {
         daysUntil = Math.max(1, list[idx + 1].startDoy - doy);
       }
+      var locName = i18n ? i18n.seasonName(cur.key) : cur.name;
+      var locNext = i18n ? i18n.seasonName(cur.nextKey) : cur.nextName;
       return {
-        name: cur.name,
-        desc: cur.desc,
-        nextEvent: cur.nextName,
+        key: cur.key,
+        name: locName,
+        desc: locName,
+        nextEvent: locNext,
         daysUntil: daysUntil,
         isIndia: true
       };
@@ -240,23 +226,73 @@
     var f = seasonPhase(ms, hemiPref);
     var q = Math.min(3, Math.floor(f * 4));
     var days = Math.max(1, Math.ceil(((q + 1) / 4 - f) * 365.2422));
+    var rawName = SEASON_NAMES[q];
+    var key = rawName.toLowerCase();
+    var locSeason = i18n ? i18n.seasonName(key) : rawName;
+    var locNextEv = i18n ? i18n.nextEventName(NEXT_EVENTS[q]) : NEXT_EVENTS[q];
     return {
-      name: SEASON_NAMES[q],
-      desc: SEASON_NAMES[q],
-      nextEvent: NEXT_EVENTS[q],
+      key: key,
+      name: locSeason,
+      desc: locSeason,
+      nextEvent: locNextEv,
       daysUntil: days,
       isIndia: false
     };
   }
 
-  function formatShortDate(ms) { return fmtShort.format(ms); }
-  function formatMonthShort(ms) { return fmtMonth.format(ms); }
-  function formatMonthLong(ms) { return fmtMonthLong.format(ms); }
-  function formatFullDate(ms) { return fmtFull.format(ms); }
-  function weekdayShort(ms) { return WEEKDAYS[new Date(ms).getUTCDay()]; }
-  function dayOfMonth(ms) { return new Date(ms).getUTCDate(); }
+  function formatShortDate(ms) {
+    var i18n = WC.i18n;
+    if (i18n && i18n.isHindi()) {
+      var d = new Date(ms);
+      return i18n.num(d.getUTCDate()) + ' ' + i18n.monthShort(d.getUTCMonth());
+    }
+    return fmtShort.format(ms);
+  }
+
+  function formatMonthShort(ms) {
+    var i18n = WC.i18n;
+    if (i18n && i18n.isHindi()) {
+      return i18n.monthShort(new Date(ms).getUTCMonth());
+    }
+    return fmtMonth.format(ms);
+  }
+
+  function formatMonthLong(ms) {
+    var i18n = WC.i18n;
+    if (i18n && i18n.isHindi()) {
+      return i18n.monthLong(new Date(ms).getUTCMonth());
+    }
+    return fmtMonthLong.format(ms);
+  }
+
+  function formatFullDate(ms) {
+    var i18n = WC.i18n;
+    if (i18n && i18n.isHindi()) {
+      var d = new Date(ms);
+      return i18n.weekdayLong(d.getUTCDay()) + ', ' + i18n.num(d.getUTCDate()) + ' ' + i18n.monthLong(d.getUTCMonth()) + ' ' + i18n.num(d.getUTCFullYear());
+    }
+    return fmtFull.format(ms);
+  }
+
+  function weekdayShort(ms) {
+    var i18n = WC.i18n;
+    var dow = new Date(ms).getUTCDay();
+    if (i18n && i18n.isHindi()) return i18n.weekdayShort(dow);
+    return WEEKDAYS[dow];
+  }
+
+  function dayOfMonth(ms) {
+    return new Date(ms).getUTCDate();
+  }
 
   function relativeWeekLabel(diff) {
+    var i18n = WC.i18n;
+    if (i18n) {
+      if (diff === 0) return i18n.t('thisWeek');
+      var a = Math.abs(diff);
+      if (diff < 0) return i18n.t(a === 1 ? 'weekAgo1' : 'weeksAgoN', { n: a });
+      return i18n.t(a === 1 ? 'inWeek1' : 'inWeeksN', { n: a });
+    }
     if (diff === 0) return 'This week';
     var abs = Math.abs(diff);
     return diff < 0

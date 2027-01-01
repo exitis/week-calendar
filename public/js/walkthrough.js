@@ -1,9 +1,6 @@
 /*
  Calm, minimal, replayable 4-step walkthrough for Week Calendar.
- - Auto-shows once for brand-new users (zero existing notes/ratings & guideDone === 0)
- - Replayable anytime from Settings -> App Guide -> Show walkthrough
- - Supports swipe navigation (with 24px Android edge deadzone), circular Tab trap,
-   Escape / Android Back dismissal, and prefers-reduced-motion.
+ Localized via WC.i18n and synced with the custom 3-star rating system.
 */
 (function (root) {
   'use strict';
@@ -12,50 +9,54 @@
   var FOCUSABLE_SEL = 'button:not([disabled]), [tabindex]:not([tabindex="-1"])';
   var EDGE_DEADZONE_PX = 24;
 
-  var STEPS = [
-    {
-      title: 'Seasons at a glance',
-      desc: 'Weeks tint by season. Solid = past; soft = ahead. Dots mark full and new moon.',
-      visual:
-        '<div class="wt-visual-row">' +
-          '<span class="wt-wk-demo lived" aria-hidden="true">18</span>' +
-          '<span class="wt-wk-demo future" aria-hidden="true">34</span>' +
-        '</div>' +
-        '<div class="wt-visual-row wt-visual-row--tight" aria-hidden="true">' +
-          '<span class="wt-pill wt-pill--lite"><i class="lun-dot full inline"></i></span>' +
-          '<span class="wt-pill wt-pill--lite"><i class="lun-dot new inline"></i></span>' +
-        '</div>'
-    },
-    {
-      title: 'Scrub the year',
-      desc: 'Drag the bottom ribbon to preview weeks and seasons, then release to jump.',
-      visual:
-        '<div class="wt-ribbon" aria-hidden="true">' +
-          '<i style="background:#3d6b99"></i>' +
-          '<i style="background:#2f8572"></i>' +
-          '<i style="background:#b86b35"></i>' +
-          '<i class="cur" style="background:#1f6e7a"></i>' +
-          '<i class="fut" style="background:#2f7fa3"></i>' +
-          '<i class="fut" style="background:#5c588e"></i>' +
-        '</div>'
-    },
-    {
-      title: 'Hold to peek',
-      desc: 'Long-press a row (~0.4s) for dates, season, moon, note preview, and a quick rating.',
-      visual:
-        '<p class="wt-stage-hint" aria-hidden="true">~0.4s hold</p>' +
-        '<div class="wt-rate-demo" aria-hidden="true">' +
-          '<span class="r1">Rough</span>' +
-          '<span class="r2">Okay</span>' +
-          '<span class="r3">Strong</span>' +
-        '</div>'
-    },
-    {
-      title: 'Open a week',
-      desc: 'Tap a week for notes and ratings. Swipe between weeks. Everything stays on this device. Replay in Settings → App Guide.',
-      visual: ''
-    }
-  ];
+  function buildSteps() {
+    var i18n = WC.i18n;
+    var icons = WC.icons;
+    var t = i18n.t;
+    var num = i18n.num;
+    return [
+      {
+        title: t('wt1Title'),
+        desc: t('wt1Desc'),
+        visual:
+          '<div class="wt-visual-row">' +
+            '<span class="wt-wk-demo lived" aria-hidden="true">' + num(18) + '</span>' +
+            '<span class="wt-wk-demo future" aria-hidden="true">' + num(34) + '</span>' +
+          '</div>' +
+          '<div class="wt-visual-row wt-visual-row--tight" aria-hidden="true">' +
+            '<span class="wt-pill wt-pill--lite"><i class="lun-dot full inline"></i></span>' +
+            '<span class="wt-pill wt-pill--lite"><i class="lun-dot new inline"></i></span>' +
+          '</div>'
+      },
+      {
+        title: t('wt2Title'),
+        desc: t('wt2Desc'),
+        visual:
+          '<div class="wt-ribbon" aria-hidden="true">' +
+            '<i style="background:#3d6b99"></i>' +
+            '<i style="background:#2f8572"></i>' +
+            '<i style="background:#b86b35"></i>' +
+            '<i class="cur" style="background:#1f6e7a"></i>' +
+            '<i class="fut" style="background:#2f7fa3"></i>' +
+            '<i class="fut" style="background:#5c588e"></i>' +
+          '</div>'
+      },
+      {
+        title: t('wt3Title'),
+        desc: t('wt3Desc'),
+        visual:
+          '<p class="wt-stage-hint" aria-hidden="true">' + t('wt3Hint') + '</p>' +
+          '<div class="wt-star-demo" aria-hidden="true">' +
+            icons.renderStarsHtml({ rate: 3, size: 22, extraCls: 'demo' }) +
+          '</div>'
+      },
+      {
+        title: t('wt4Title'),
+        desc: t('wt4Desc'),
+        visual: ''
+      }
+    ];
+  }
 
   var activeClose = null;
 
@@ -71,7 +72,10 @@
     if (activeClose) return;
     var store = WC.state;
     var gestures = WC.gestures;
+    var i18n = WC.i18n;
+    var t = i18n.t;
     var M = WC.motion || { EASE: 'cubic-bezier(.2,0,0,1)', DUR_FAST: 180, DUR_MED: 300 };
+    var STEPS = buildSteps();
     var idx = 0;
     var closed = false;
     var prevFocus = document.activeElement;
@@ -83,19 +87,19 @@
       '<div class="wt-card" role="dialog" aria-modal="true" aria-labelledby="wt-title" aria-describedby="wt-desc" tabindex="-1">' +
         '<div class="wt-top">' +
           '<span class="wt-step-lbl wt-step-lbl--sr" id="wt-step" aria-live="polite"></span>' +
-          '<button type="button" class="wt-skip" id="wt-skip" aria-label="Skip tour and close">Skip tour</button>' +
+          '<button type="button" class="wt-skip" id="wt-skip" aria-label="' + t('wtSkipAria') + '">' + t('wtSkip') + '</button>' +
         '</div>' +
         '<div class="wt-stage" id="wt-stage" aria-hidden="true"></div>' +
         '<div class="wt-copy">' +
           '<h3 class="wt-title" id="wt-title"></h3>' +
           '<p class="wt-desc" id="wt-desc"></p>' +
         '</div>' +
-        '<div class="wt-dots" id="wt-dots" role="group" aria-label="Walkthrough progress">' +
+        '<div class="wt-dots" id="wt-dots" role="group" aria-label="' + t('wtProgAria') + '">' +
           STEPS.map(function () { return '<i role="presentation"></i>'; }).join('') +
         '</div>' +
         '<div class="wt-foot">' +
-          '<button type="button" class="wt-btn" id="wt-prev" aria-label="Previous step">Back</button>' +
-          '<button type="button" class="wt-btn primary" id="wt-next">Next</button>' +
+          '<button type="button" class="wt-btn" id="wt-prev" aria-label="' + t('wtBack') + '">' + t('wtBack') + '</button>' +
+          '<button type="button" class="wt-btn primary" id="wt-next">' + t('wtNext') + '</button>' +
         '</div>' +
       '</div>';
 
@@ -111,22 +115,19 @@
 
     function render(dir) {
       var step = STEPS[idx];
-      stepEl.textContent = 'Step ' + (idx + 1) + ' of ' + STEPS.length;
+      stepEl.textContent = t('wtStepOf', { i: idx + 1, n: STEPS.length });
       stageEl.innerHTML = step.visual;
       titleEl.textContent = step.title;
       descEl.textContent = step.desc;
       for (var i = 0; i < dots.length; i++) {
         dots[i].classList.toggle('on', i === idx);
-        if (i === idx) {
-          dots[i].setAttribute('aria-current', 'step');
-        } else {
-          dots[i].removeAttribute('aria-current');
-        }
+        if (i === idx) dots[i].setAttribute('aria-current', 'step');
+        else dots[i].removeAttribute('aria-current');
       }
       prevBtn.disabled = idx === 0;
       var isLast = idx === STEPS.length - 1;
-      nextBtn.textContent = isLast ? 'Get started' : 'Next';
-      nextBtn.setAttribute('aria-label', isLast ? 'Finish walkthrough' : 'Next step');
+      nextBtn.textContent = isLast ? t('wtStart') : t('wtNext');
+      nextBtn.setAttribute('aria-label', isLast ? t('wtStart') : t('wtNext'));
       skipBtn.hidden = isLast;
 
       if (dir && !gestures.prefersReducedMotion()) {
@@ -218,7 +219,6 @@
       }
     });
 
-    /* Horizontal swipe between steps (excluding Android 24px edge zone) */
     if (gestures && gestures.pan) {
       gestures.pan(cardEl, {
         ok: function (e) {
@@ -273,6 +273,6 @@
     open: open,
     maybeAutoShow: maybeAutoShow,
     closeActive: closeActive,
-    STEPS_COUNT: STEPS.length
+    STEPS_COUNT: 4
   };
 })(typeof window !== 'undefined' ? window : globalThis);

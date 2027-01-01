@@ -13,13 +13,17 @@
 <link rel="manifest" href="./manifest.webmanifest">
 <title>Week Calendar</title>
 <script>
-/* Resolve theme, status-bar colour, and splash state before first paint (zero flash) */
+/* Resolve theme, language, status-bar colour, and splash state before first paint (zero flash) */
 (function () {
   try {
     var saved = JSON.parse(localStorage.getItem('wk2') || 'null');
     var pref = saved && saved.theme;
     var isDark = pref === 'dark' || (pref !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
     document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
+    if (saved && saved.lang === 'hi') {
+      document.documentElement.lang = 'hi';
+      document.title = 'सप्ताह कैलेंडर';
+    }
     var forceSplash = location.search.indexOf('splash=1') !== -1;
     if (!forceSplash && (sessionStorage.getItem('wc_splashed') === '1' || matchMedia('(prefers-reduced-motion: reduce)').matches)) {
       document.documentElement.classList.add('wc-no-splash');
@@ -60,12 +64,22 @@
         <rect class="wc-sp-stroke" x="294" y="298" width="436" height="427" rx="90" fill="none" stroke="#1E242B" stroke-opacity="0.1" stroke-width="4"/>
       </g>
     </svg>
-    <span class="wc-splash-word">Week Calendar</span>
+    <span class="wc-splash-word" id="wcSplashWord">Week Calendar</span>
   </div>
 </div>
+<script>
+try {
+  var _s = JSON.parse(localStorage.getItem('wk2') || 'null');
+  if (_s && _s.lang === 'hi') {
+    var _w = document.getElementById('wcSplashWord');
+    if (_w) _w.textContent = 'सप्ताह कैलेंडर';
+  }
+} catch (e) {}
+</script>
 <div id="app"></div>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <noscript>Week Calendar needs JavaScript.</noscript>
+<script defer src="./js/i18n.js"></script>
 <script defer src="./js/dates.js"></script>
 <script defer src="./js/lunar.js"></script>
 <script defer src="./js/colors.js"></script>
