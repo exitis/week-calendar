@@ -2790,10 +2790,10 @@ html.rh-lens-open body {
   --mh-even: rgba(190, 126, 116, 0.12);
   --mh-bdr: rgba(62, 96, 138, 0.28);
 }
-.cal[data-mh="1"][data-mhp="season"] {
-  --mh-odd: color-mix(in srgb, var(--s, var(--acc2)) 11%, transparent);
-  --mh-even: color-mix(in srgb, var(--s, var(--acc2)) 11%, transparent);
-  --mh-bdr: color-mix(in srgb, var(--s, var(--acc2)) 42%, var(--border-card));
+.cal[data-mh="1"][data-mhp="season"] .row {
+  --mh-odd: color-mix(in srgb, var(--s, var(--acc2)) 14%, transparent);
+  --mh-even: color-mix(in srgb, var(--s, var(--acc2)) 14%, transparent);
+  --mh-bdr: color-mix(in srgb, var(--s, var(--acc2)) 46%, var(--border-card));
 }
 
 :root[data-theme="dark"] .cal[data-mh="1"] {
@@ -2811,10 +2811,10 @@ html.rh-lens-open body {
   --mh-even: rgba(210, 138, 128, 0.09);
   --mh-bdr: rgba(136, 184, 240, 0.28);
 }
-:root[data-theme="dark"] .cal[data-mh="1"][data-mhp="season"] {
-  --mh-odd: color-mix(in srgb, var(--s, var(--acc2)) 15%, transparent);
-  --mh-even: color-mix(in srgb, var(--s, var(--acc2)) 15%, transparent);
-  --mh-bdr: color-mix(in srgb, var(--s, var(--acc2)) 44%, rgba(255, 255, 255, 0.14));
+:root[data-theme="dark"] .cal[data-mh="1"][data-mhp="season"] .row {
+  --mh-odd: color-mix(in srgb, var(--s, var(--acc2)) 19%, transparent);
+  --mh-even: color-mix(in srgb, var(--s, var(--acc2)) 19%, transparent);
+  --mh-bdr: color-mix(in srgb, var(--s, var(--acc2)) 48%, rgba(255, 255, 255, 0.16));
 }
 
 .cal[data-mh="1"] .c.mo-odd:not(.t) {
@@ -3165,4 +3165,54 @@ html[lang="hi"] .wh-wk {
 }
 @media (prefers-reduced-motion: reduce) {
   .wt-sd-thumb, .wt-tap-pulse { animation: none; }
+}
+
+.wt-step-tag {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--mute);
+  font-variant-numeric: tabular-nums;
+  margin-left: 8px;
+}
+.wt-head-left {
+  display: inline-flex;
+  align-items: center;
+}
+.wt-wheel-demo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--card-soft);
+  border: 1px solid var(--line);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.wt-wd-orb {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid var(--acc2);
+  position: relative;
+  flex: none;
+}
+.wt-wd-orb::after {
+  content: '';
+  position: absolute;
+  top: -3px;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  margin-left: -3px;
+  border-radius: 50%;
+  background: var(--ink);
+  transform-origin: 3px 10px;
+  animation: wtOrbSpin 2.4s cubic-bezier(0.42, 0, 0.58, 1) infinite;
+}
+@keyframes wtOrbSpin {
+  0%, 100% { transform: rotate(-35deg); }
+  50% { transform: rotate(55deg); }
 }
