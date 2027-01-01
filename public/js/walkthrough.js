@@ -1,10 +1,10 @@
 /*
  Visual, Live-UI 4-Step Spotlight Tour for Week Calendar.
- Highlights actual on-screen elements instead of showing a text wall:
+ Strictly 4 steps highlighting real on-screen UI:
    1. All weeks calendar grid (#p0 .cal)
    2. Bottom timeline scrubber (#p0 .strip-track) with animated left-right slide demo
    3. Current week view (#p1 .wk-hero) — switches live to Current Week tab
-   4. Season & Moon tiles (#p1 .wk-rhythm-grid) with live tap-ring cue (tapping opens the wheel!)
+   4. Live Season & Moon dial — opens the actual inline Season view inside #p1 and spotlights the wheel
 */
 (function (root) {
   'use strict';
@@ -33,17 +33,28 @@
     );
   }
 
+  function wheelDemoMarkup(label) {
+    return (
+      '<div class="wt-wheel-demo" aria-hidden="true">' +
+        '<span class="wt-wd-orb"></span>' +
+        '<span>' + label + '</span>' +
+      '</div>'
+    );
+  }
+
   function open(ctx) {
     if (activeClose) return;
     var store = WC.state;
     var gestures = WC.gestures;
     var i18n = WC.i18n;
     var t = i18n.t;
+    var num = i18n.num;
     var M = WC.motion || { EASE: 'cubic-bezier(.22,1,.36,1)', DUR_FAST: 180, DUR_MED: 280 };
 
     var STEPS = [
       {
         tab: 0,
+        openSeason: false,
         sel: '#p0 .cal',
         pad: 6,
         radius: 20,
@@ -54,6 +65,7 @@
       },
       {
         tab: 0,
+        openSeason: false,
         sel: '#p0 .strip-track',
         pad: 8,
         radius: 14,
@@ -64,6 +76,7 @@
       },
       {
         tab: 1,
+        openSeason: false,
         sel: '#p1 .wk-hero',
         pad: 6,
         radius: 20,
@@ -74,14 +87,14 @@
       },
       {
         tab: 1,
-        sel: '#p1 .wk-rhythm-grid',
+        openSeason: true,
+        sel: '#p1 .rh-svg-wrap',
         pad: 8,
-        radius: 16,
+        radius: 160,
         prefer: 'bottom',
-        interactiveTiles: true,
         title: t('wt4Title'),
         desc: t('wt4Desc'),
-        extraHtml: ''
+        extraHtml: wheelDemoMarkup(t('wtTapHint'))
       }
     ];
 
@@ -89,6 +102,7 @@
     var closed = false;
     var prevFocus = document.activeElement;
     var posTimer = 0;
+    var posTimer2 = 0;
 
     var ov = document.createElement('div');
     ov.className = 'wt-tour';
@@ -98,11 +112,13 @@
     ov.setAttribute('aria-describedby', 'wt-desc');
     ov.innerHTML =
       '<div class="wt-spot" id="wt-spot" aria-hidden="true"></div>' +
-      '<div class="wt-tap-pulse" id="wt-pulse" hidden aria-hidden="true"></div>' +
       '<div class="wt-pop" id="wt-pop" tabindex="-1">' +
         '<div class="wt-pop-head">' +
-          '<div class="wt-dots" id="wt-dots" role="group" aria-label="' + t('wtProgAria') + '">' +
-            STEPS.map(function () { return '<i role="presentation"></i>'; }).join('') +
+          '<div class="wt-head-left">' +
+            '<div class="wt-dots" id="wt-dots" role="group" aria-label="' + t('wtProgAria') + '">' +
+              STEPS.map(function () { return '<i role="presentation"></i>'; }).join('') +
+            '</div>' +
+            '<span class="wt-step-tag" id="wt-step-tag"></span>' +
           '</div>' +
           '<button type="button" class="wt-skip" id="wt-skip" aria-label="' + t('wtSkipAria') + '">' + t('wtSkip') + '</button>' +
         '</div>' +
@@ -116,11 +132,11 @@
       '</div>';
 
     var spotEl = ov.querySelector('#wt-spot');
-    var pulseEl = ov.querySelector('#wt-pulse');
     var popEl = ov.querySelector('#wt-pop');
     var extraEl = ov.querySelector('#wt-extra');
     var titleEl = ov.querySelector('#wt-title');
     var descEl = ov.querySelector('#wt-desc');
+    var stepTagEl = ov.querySelector('#wt-step-tag');
     var dots = ov.querySelectorAll('#wt-dots i');
     var prevBtn = ov.querySelector('#wt-prev');
     var nextBtn = ov.querySelector('#wt-next');
@@ -135,17 +151,16 @@
       var rect = target ? target.getBoundingClientRect() : null;
 
       if (!rect || rect.width < 10 || rect.height < 10) {
-        rect = { left: 16, top: vh * 0.25, width: vw - 32, height: 180, right: vw - 16, bottom: vh * 0.25 + 180 };
+        rect = { left: 16, top: vh * 0.24, width: vw - 32, height: 180, right: vw - 16, bottom: vh * 0.24 + 180 };
       }
 
-      /* Clamp spotlight height so pop card always has breathing room on short screens */
       var pad = step.pad || 6;
       var sLeft = Math.max(8, rect.left - pad);
       var sTop = Math.max(8, rect.top - pad);
       var sWidth = Math.min(vw - sLeft - 8, rect.width + pad * 2);
       var sHeight = Math.min(vh - sTop - 8, rect.height + pad * 2);
-      if (step.sel === '#p0 .cal' && sHeight > vh * 0.48) {
-        sHeight = Math.round(vh * 0.46);
+      if (step.sel === '#p0 .cal' && sHeight > vh * 0.46) {
+        sHeight = Math.round(vh * 0.44);
       }
 
       spotEl.style.left = sLeft.toFixed(1) + 'px';
@@ -154,27 +169,11 @@
       spotEl.style.height = sHeight.toFixed(1) + 'px';
       spotEl.style.borderRadius = (step.radius || 16) + 'px';
 
-      /* Live tap pulse indicator on Step 4 (Season & Moon tiles) */
-      if (step.interactiveTiles) {
-        var firstTile = document.querySelector('#p1 .rt-tile[data-rt="season"]');
-        var tr = firstTile ? firstTile.getBoundingClientRect() : null;
-        if (tr && tr.width > 10) {
-          pulseEl.hidden = false;
-          pulseEl.style.left = (tr.left + tr.width * 0.78).toFixed(1) + 'px';
-          pulseEl.style.top = (tr.top + tr.height * 0.38).toFixed(1) + 'px';
-        } else {
-          pulseEl.hidden = true;
-        }
-      } else {
-        pulseEl.hidden = true;
-      }
-
-      /* Position compact floating popover cleanly above or below spotlight */
       var popW = Math.min(344, vw - 24);
       popEl.style.width = popW + 'px';
       popEl.style.left = ((vw - popW) / 2).toFixed(1) + 'px';
 
-      var popH = popEl.offsetHeight || 164;
+      var popH = popEl.offsetHeight || 168;
       var gap = 14;
       var spaceBelow = vh - (sTop + sHeight) - 16;
       var spaceAbove = sTop - 16;
@@ -193,14 +192,29 @@
       popEl.style.top = topY.toFixed(1) + 'px';
     }
 
+    function ensureSeasonOpen() {
+      if (WC.rhythmDetail && WC.rhythmDetail.isOpen && WC.rhythmDetail.isOpen()) return;
+      var seaTile = document.querySelector('#p1 .rt-tile[data-rt="season"]');
+      if (seaTile && WC.rhythmDetail && WC.rhythmDetail.openLens) {
+        WC.rhythmDetail.openLens('season', seaTile._rhOpts || {}, seaTile);
+      }
+    }
+
     function renderStep(dir) {
       var step = STEPS[idx];
       if (typeof WC.switchTab === 'function') {
         WC.switchTab(step.tab, true);
       }
 
+      if (step.openSeason) {
+        ensureSeasonOpen();
+      } else if (WC.rhythmDetail && WC.rhythmDetail.isOpen && WC.rhythmDetail.isOpen()) {
+        WC.rhythmDetail.closeActive(true);
+      }
+
       titleEl.textContent = step.title;
       descEl.textContent = step.desc;
+      stepTagEl.textContent = num(idx + 1) + ' / ' + num(STEPS.length);
       if (step.extraHtml) {
         extraEl.innerHTML = step.extraHtml;
         extraEl.hidden = false;
@@ -221,11 +235,12 @@
       nextBtn.textContent = isLast ? t('wtStart') : t('wtNext');
       skipBtn.hidden = isLast;
 
-      /* Wait one frame (or brief tab settle) then position spotlight accurately */
       clearTimeout(posTimer);
+      clearTimeout(posTimer2);
       requestAnimationFrame(function () {
         positionElements();
-        posTimer = setTimeout(positionElements, 120);
+        posTimer = setTimeout(positionElements, 140);
+        posTimer2 = setTimeout(positionElements, 320);
       });
 
       if (dir && !gestures.prefersReducedMotion()) {
@@ -251,8 +266,12 @@
       closed = true;
       activeClose = null;
       clearTimeout(posTimer);
+      clearTimeout(posTimer2);
       document.removeEventListener('keydown', onKey, true);
       window.removeEventListener('resize', positionElements);
+      if (WC.rhythmDetail && WC.rhythmDetail.isOpen && WC.rhythmDetail.isOpen()) {
+        WC.rhythmDetail.closeActive();
+      }
       if (store && store.data) {
         store.data.guideDone = 1;
         store.saveNow();
@@ -300,28 +319,12 @@
 
     ov.addEventListener('click', function (e) {
       var btn = e.target.closest('button');
-      if (btn) {
-        if (btn.disabled) return;
-        if (btn.id === 'wt-skip') return close(false);
-        if (btn.id === 'wt-prev') return go(idx - 1);
-        if (btn.id === 'wt-next') {
-          if (idx === STEPS.length - 1) return close(true);
-          return go(idx + 1);
-        }
-        return;
-      }
-      /* On Step 4, tapping right inside the highlighted Season/Moon tiles closes tour & opens that wheel! */
-      if (STEPS[idx].interactiveTiles && !e.target.closest('.wt-pop')) {
-        var tiles = document.querySelectorAll('#p1 .rt-tile[data-rt]');
-        for (var k = 0; k < tiles.length; k++) {
-          var r = tiles[k].getBoundingClientRect();
-          if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) {
-            var clickedTile = tiles[k];
-            close(true);
-            setTimeout(function () { clickedTile.click(); }, 40);
-            return;
-          }
-        }
+      if (!btn || btn.disabled) return;
+      if (btn.id === 'wt-skip') return close(false);
+      if (btn.id === 'wt-prev') return go(idx - 1);
+      if (btn.id === 'wt-next') {
+        if (idx === STEPS.length - 1) return close(true);
+        return go(idx + 1);
       }
     });
 
@@ -344,6 +347,7 @@
     if (store.hasExistingData && store.hasExistingData()) return;
     setTimeout(function () {
       if (activeClose) return;
+      if (store && store.data && store.data.guideDone === 1) return;
       if (WC.sheet && WC.sheet.getActiveOverlay()) return;
       open(ctx);
     }, 520);
