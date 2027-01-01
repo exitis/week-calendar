@@ -246,9 +246,11 @@
       wt3Title: 'Your current week',
       wt3Desc: 'Jot quick notes and rate your week with 1–3 stars. Everything saves on this device.',
       wt3Hint: '~0.4s hold',
-      wt4Title: 'Explore Season & Moon',
-      wt4Desc: 'Tap either tile to open its interactive dial — try tapping one right now.',
-      wtTapHint: 'Tap either tile'
+      wt4Title: 'Season & Moon dials',
+      wt4Desc: 'Drag the ring to explore seasons across the year, or switch to Moon above.',
+      wtTapHint: 'Drag ring to explore',
+      inThisWeek: '{event} this week · {date}',
+      thisWeekDot: 'This week · {date}'
     },
     hi: {
       brand: 'सप्ताह कैलेंडर',
@@ -439,8 +441,10 @@
       wt3Desc: 'नोट्स लिखें और १–३ सितारों से रेटिंग दें। सब कुछ इसी डिवाइस पर सुरक्षित रहता है।',
       wt3Hint: '~०.४ सेकंड दबाएँ',
       wt4Title: 'ऋतु और चंद्रमा चक्र',
-      wt4Desc: 'इंटरैक्टिव चक्र खोलने के लिए किसी भी टाइल पर टैप करें — अभी आज़माएँ।',
-      wtTapHint: 'किसी टाइल पर टैप करें'
+      wt4Desc: 'वर्ष की ऋतुएँ देखने के लिए चक्र घुमाएँ, या ऊपर से चंद्रमा चुनें।',
+      wtTapHint: 'चक्र घुमाकर देखें',
+      inThisWeek: 'इस सप्ताह {event} · {date}',
+      thisWeekDot: 'यह सप्ताह · {date}'
     }
   };
 
