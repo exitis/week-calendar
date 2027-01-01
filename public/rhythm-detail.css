@@ -229,8 +229,28 @@ html.wc-splash-revealing #app .pager {
   .rt-tile[data-rt]:hover .rt-tap-cue {
     color: var(--ink);
     background: color-mix(in srgb, var(--ink) 11%, transparent);
-    transform: translate(1px, -1px);
   }
+}
+.rt-tile[data-rt].is-active {
+  background: var(--card);
+  border-color: color-mix(in srgb, var(--s, var(--ink)) 56%, var(--border-card));
+  box-shadow: 0 2px 10px -4px color-mix(in srgb, var(--s, var(--ink)) 26%, transparent),
+              inset 0 0 0 1px color-mix(in srgb, var(--s, var(--ink)) 22%, transparent);
+}
+:root[data-theme="dark"] .rt-tile[data-rt].is-active {
+  background: var(--card-elev);
+  border-color: color-mix(in srgb, var(--s, var(--ink)) 62%, var(--border-card));
+}
+.rt-tile[data-rt="moon"].is-active,
+:root[data-theme="dark"] .rt-tile[data-rt="moon"].is-active {
+  border-color: color-mix(in srgb, var(--ink) 42%, var(--border-card));
+  box-shadow: 0 2px 10px -4px rgba(28, 27, 24, 0.16),
+              inset 0 0 0 1px color-mix(in srgb, var(--ink) 14%, transparent);
+}
+.rt-tile[data-rt].is-active .rt-tap-cue {
+  background: var(--chrome);
+  color: var(--chrome-on);
+  transform: rotate(180deg);
 }
 
 /* Compact Notes + Inline Star Rating spacing (Zero divider line!) */
@@ -262,133 +282,103 @@ html.wc-splash-revealing #app .pager {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   4. IN-PAGE SLIDE VIEW INSIDE CURRENT WEEK (#p1) & WEEK SHEET (Zero Blur!)
+   4. IN-PLACE EXPANDABLE RHYTHM STAGE (Seamless Inside .wk-hero — Zero Back Button!)
    ═══════════════════════════════════════════════════════════════════════════ */
-#p1 {
-  position: relative;
-}
-#p1 .p1-inner {
-  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
-              opacity 200ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-#p1.rh-view-open {
-  overflow: hidden;
-}
-#p1.rh-view-open .p1-inner {
+.rh-drawer {
+  display: grid;
+  grid-template-rows: 0fr;
   opacity: 0;
-  transform: translate3d(-14%, 0, 0);
-  pointer-events: none;
+  margin-top: 0;
+  transition:
+    grid-template-rows 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    margin-top 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
-
-.rh-inline-view {
-  position: absolute;
-  inset: 0;
-  z-index: 8;
+.rh-drawer.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  margin-top: 10px;
+}
+.rh-drawer.is-closing {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  margin-top: 0;
+  pointer-events: none;
+  transition-duration: 210ms;
+}
+.rh-drawer-clip {
+  overflow: hidden;
+  min-height: 0;
+}
+.rh-drawer-card {
+  position: relative;
   display: flex;
   flex-direction: column;
-  background: var(--bg);
-  padding: 6px 16px calc(20px + var(--safe-bottom, 0px));
-  overflow-y: auto;
-  overscroll-behavior-y: contain;
-  opacity: 0;
-  transform: translate3d(28px, 0, 0);
-  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
-              opacity 210ms cubic-bezier(0.22, 1, 0.36, 1);
-  will-change: transform, opacity;
-}
-.rh-inline-view.rh-in-sheet {
-  z-index: 25;
-  border-radius: inherit;
-  padding: 14px 16px calc(24px + var(--safe-bottom, 0px));
-}
-.rh-inline-view.is-open {
-  opacity: 1;
-  transform: translate3d(0, 0, 0);
-}
-.rh-inline-view.is-closing {
-  opacity: 0;
-  transform: translate3d(24px, 0, 0);
-  pointer-events: none;
-  transition-duration: 180ms;
-}
-
-/* Inline top navigation bar: Back button + Season/Moon switcher */
-.rh-nav {
-  display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 10px;
-  flex: none;
+  padding: 14px 12px 14px;
+  border-radius: var(--rad-md, 14px);
+  background: color-mix(in srgb, var(--bg) 56%, var(--card));
+  border: 1px solid var(--line);
 }
-.rh-back-btn {
+:root[data-theme="dark"] .rh-drawer-card {
+  background: color-mix(in srgb, var(--bg) 52%, var(--card-elev));
+  border-color: rgba(255, 255, 255, 0.08);
+}
+.rh-drawer-close {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  z-index: 4;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--mute);
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  min-height: 36px;
-  padding: 0 12px 0 8px;
-  border-radius: 999px;
-  border: 1px solid var(--border-card);
-  background: var(--card);
-  color: var(--ink);
-  font-family: var(--sans);
-  font-size: 13px;
-  font-weight: 700;
+  justify-content: center;
   cursor: pointer;
-  box-shadow: var(--sh-sm);
-  transition: transform 150ms var(--ez), background-color 150ms var(--ez), border-color 150ms var(--ez);
+  transition: transform 150ms var(--ez), color 150ms var(--ez), background-color 150ms var(--ez);
 }
-:root[data-theme="dark"] .rh-back-btn {
-  background: var(--card-elev);
+:root[data-theme="dark"] .rh-drawer-close {
+  background: var(--card-soft);
 }
-.rh-back-btn:active {
-  transform: scale(0.95);
+.rh-drawer-close:active {
+  transform: scale(0.92);
 }
-.rh-back-btn:focus-visible {
+@media (hover: hover) {
+  .rh-drawer-close:hover {
+    color: var(--ink);
+  }
+}
+.rh-drawer-close:focus-visible {
   outline: 2px solid var(--chrome);
   outline-offset: 2px;
 }
-
-.rh-seg {
-  display: inline-flex;
-  align-items: center;
-  padding: 3px;
-  border-radius: 999px;
-  background: var(--card-soft);
-  border: 1px solid var(--line);
-}
-.rh-seg-btn {
-  min-height: 30px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--mute);
-  font-family: var(--sans);
-  font-size: 12px;
-  font-weight: 700;
-  cursor: pointer;
-  transition: background-color 160ms var(--ez), color 160ms var(--ez), transform 140ms var(--ez);
-}
-.rh-seg-btn.on {
-  background: var(--chrome);
-  color: var(--chrome-on);
-}
-.rh-seg-btn:active {
-  transform: scale(0.96);
-}
-.rh-seg-btn:focus-visible {
-  outline: 2px solid var(--chrome);
-  outline-offset: 1px;
-}
-
-.rh-inline-body {
-  flex: 1;
+.rh-drawer-body {
+  width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  padding: 4px 0 8px;
+  justify-content: flex-start;
+  transition: opacity 150ms var(--ez);
+}
+.rh-drawer-card .rh-dial-plate {
+  gap: 10px;
+}
+.rh-drawer-card .rh-hero-readout {
+  min-height: 46px;
+}
+.rh-drawer-card .rh-hero-title {
+  font-size: 22px;
+}
+.rh-drawer-card .rh-svg-wrap {
+  width: min(256px, 72vw);
+  height: min(256px, 72vw);
+}
+.rh-drawer-body.is-swapping {
+  opacity: 0;
 }
 
 .rh-dial-plate {

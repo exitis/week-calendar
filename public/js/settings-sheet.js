@@ -212,10 +212,10 @@
               '<div class="set-row col set-row-sub">' +
                 '<div class="set-lbl">' + t('monthTint') + '<small>' + t('monthTintSub') + '</small></div>' +
                 '<div class="mh-pal-row" id="mp" role="group" aria-label="' + t('monthTint') + '">' +
-                  '<button type="button" data-v="stone" class="mh-pal-btn' + (S.monthPalette === 'stone' ? ' on' : '') + '"><i class="mh-sw mh-sw-stone"></i>' + t('mhStone') + '</button>' +
-                  '<button type="button" data-v="sage" class="mh-pal-btn' + (S.monthPalette === 'sage' ? ' on' : '') + '"><i class="mh-sw mh-sw-sage"></i>' + t('mhSage') + '</button>' +
-                  '<button type="button" data-v="sky" class="mh-pal-btn' + (S.monthPalette === 'sky' ? ' on' : '') + '"><i class="mh-sw mh-sw-sky"></i>' + t('mhSky') + '</button>' +
-                  '<button type="button" data-v="season" class="mh-pal-btn' + (S.monthPalette === 'season' ? ' on' : '') + '"><i class="mh-sw mh-sw-season"></i>' + t('mhSeason') + '</button>' +
+                  '<button type="button" data-v="season" class="mh-pal-btn' + (S.monthPalette === 'season' ? ' on' : '') + '" aria-pressed="' + (S.monthPalette === 'season') + '"><i class="mh-sw mh-sw-season"></i>' + t('mhSeason') + '</button>' +
+                  '<button type="button" data-v="stone" class="mh-pal-btn' + (S.monthPalette === 'stone' ? ' on' : '') + '" aria-pressed="' + (S.monthPalette === 'stone') + '"><i class="mh-sw mh-sw-stone"></i>' + t('mhStone') + '</button>' +
+                  '<button type="button" data-v="sage" class="mh-pal-btn' + (S.monthPalette === 'sage' ? ' on' : '') + '" aria-pressed="' + (S.monthPalette === 'sage') + '"><i class="mh-sw mh-sw-sage"></i>' + t('mhSage') + '</button>' +
+                  '<button type="button" data-v="dusk" class="mh-pal-btn' + (S.monthPalette === 'dusk' ? ' on' : '') + '" aria-pressed="' + (S.monthPalette === 'dusk') + '"><i class="mh-sw mh-sw-dusk"></i>' + t('mhDusk') + '</button>' +
                 '</div>' +
               '</div>' +
             '</div>' +
@@ -644,6 +644,9 @@
         } else if (groupId === 'lu') {
           if (S.lunar === +val) return;
           S.lunar = +val;
+          if (!S.lunar && WC.rhythmDetail && WC.rhythmDetail.closeActive) {
+            WC.rhythmDetail.closeActive(true);
+          }
           changedAppearance = false;
         } else if (groupId === 'mh') {
           if (S.monthHighlight === +val) return;
