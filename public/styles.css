@@ -2576,3 +2576,241 @@ html.rh-lens-open body {
   .wt-title { font-size: 17px; }
   .wt-desc { font-size: 13px; }
 }
+
+
+
+/* ---------- Zero-Jitter Containment, Compact Current Week & Elastic Overscroll ---------- */
+.pane {
+  contain: layout style;
+}
+#p1 {
+  padding: 8px 16px calc(18px + var(--safe-bottom));
+}
+.p1-inner {
+  display: flex;
+  flex-direction: column;
+  will-change: transform;
+}
+.p1-inner > * {
+  flex: none;
+}
+#p1 .wk-hero {
+  padding: 13px 14px 12px;
+}
+#p1 .wk-hero .days {
+  margin: 11px 0 10px;
+}
+#p1 .d {
+  min-height: 49px;
+  padding: 5px 0;
+}
+#p1 .wk-rhythm-grid {
+  padding-top: 10px;
+}
+#p1 .wk-notes-block {
+  margin-top: 11px;
+}
+#p1 .wk-notes-block .q {
+  margin: 0 0 6px;
+}
+#p1 .note-ed {
+  min-height: 82px;
+  max-height: 152px;
+  padding: 10px 12px;
+}
+#p1 .wk-prog-card {
+  margin-top: 10px;
+  padding: 11px 13px 9px;
+}
+
+/* Inline Rating Card (No harsh divider line, compact single-row star rating) */
+.wk-rate-block.wk-rate-inline {
+  margin-top: 10px;
+  padding: 8px 12px;
+  border-top: 0;
+  border: 1px solid var(--border-card);
+  border-radius: var(--rad-md);
+  background: var(--card);
+  box-shadow: var(--sh-sm);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+:root[data-theme="dark"] .wk-rate-block.wk-rate-inline {
+  box-shadow: 0 2px 12px rgba(0, 0, 0, .42), inset 0 1px 0 rgba(255, 255, 255, .05);
+}
+.q.wk-q-inline {
+  margin: 0;
+  white-space: nowrap;
+}
+
+/* ---------- Custom-Designed Rounded 3-Star Rating Bar (Okabe-Ito Semantic Tint) ---------- */
+.star-bar {
+  --star-fill: var(--r2);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.star-bar.lvl-1 { --star-fill: var(--r1); }
+.star-bar.lvl-2 { --star-fill: var(--r2); }
+.star-bar.lvl-3 { --star-fill: var(--r3); }
+.star-bar.off {
+  opacity: .35;
+  pointer-events: none;
+}
+.star-btn {
+  position: relative;
+  width: 40px;
+  height: 36px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--card-soft);
+  border: 1px solid var(--line);
+  color: var(--mute);
+  cursor: pointer;
+  transition:
+    transform 160ms var(--ez),
+    background-color 180ms var(--ez),
+    border-color 180ms var(--ez),
+    color 180ms var(--ez),
+    box-shadow 180ms var(--ez);
+}
+.star-btn::after {
+  content: "";
+  position: absolute;
+  inset: -6px -4px;
+}
+.star-btn:active {
+  transform: scale(0.88);
+}
+.star-svg {
+  display: block;
+  fill: transparent;
+  stroke: currentColor;
+  stroke-width: 1.85;
+  stroke-linejoin: round;
+  transition: transform 220ms var(--ez), fill 180ms var(--ez), stroke 180ms var(--ez);
+}
+.star-btn.lit {
+  background: color-mix(in srgb, var(--star-fill) 14%, var(--card));
+  border-color: color-mix(in srgb, var(--star-fill) 48%, transparent);
+  color: var(--star-fill);
+}
+.star-btn.lit .star-svg {
+  fill: var(--star-fill);
+  stroke: var(--star-fill);
+}
+.star-btn.exact {
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--star-fill) 24%, transparent);
+}
+.star-btn.exact .star-svg {
+  transform: scale(1.08);
+}
+:root[data-theme="dark"] .star-btn:not(.lit) {
+  background: #232320;
+  border-color: rgba(255, 255, 255, .10);
+}
+:root[data-theme="dark"] .star-btn.lit {
+  background: color-mix(in srgb, var(--star-fill) 20%, var(--card));
+  border-color: color-mix(in srgb, var(--star-fill) 55%, transparent);
+}
+@media (hover: hover) {
+  .star-btn:not(.lit):hover {
+    background: var(--card-elev);
+    border-color: var(--box);
+    color: var(--ink);
+  }
+}
+.star-bar.peek-stars {
+  width: 100%;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 9px;
+  padding-top: 9px;
+  border-top: 1px solid var(--line);
+}
+.star-bar.peek-stars .star-btn {
+  flex: 1;
+  height: 36px;
+}
+
+/* ---------- Unified Season SVG Icon Alignment ---------- */
+.sea-ico {
+  display: inline-block;
+  flex: none;
+  vertical-align: middle;
+}
+.cal-mo i,
+.scrub-tip i {
+  width: auto;
+  height: auto;
+  border-radius: 0;
+  background: transparent !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.hl-tag {
+  gap: 5px;
+}
+.peek-chip .sea-ico {
+  margin-right: 1px;
+}
+
+/* ---------- Smoothstep Dock Wave Scrubber Bar ---------- */
+.strip-row .strip {
+  height: 34px;
+}
+.strip i {
+  --bh: 44%;
+  --bo: .34;
+  --wave: 0;
+  height: calc(var(--bh) + (100% - var(--bh)) * var(--wave));
+  opacity: calc(var(--bo) + (1 - var(--bo)) * var(--wave));
+  transition: height 240ms var(--ez), opacity 240ms var(--ez), background-color 160ms var(--ez);
+  will-change: height;
+}
+.strip .p {
+  --bh: 68%;
+  --bo: 1;
+}
+.strip .r1,
+.strip .r2,
+.strip .r3 {
+  --bo: 1;
+}
+.strip .c {
+  --bh: 100%;
+  --bo: 1;
+}
+.strip.wave-on i {
+  transition: height 85ms cubic-bezier(0.22, 1, 0.36, 1), opacity 85ms var(--ez), background-color 120ms var(--ez);
+}
+.strip .h {
+  background: var(--ink);
+  --bh: 100%;
+  --bo: 1;
+}
+
+/* ---------- Devanagari / Hindi Typography Polish ---------- */
+html[lang="hi"] .wk-rel,
+html[lang="hi"] .peek-rel,
+html[lang="hi"] .wk-badge span,
+html[lang="hi"] .q,
+html[lang="hi"] .wh-days span,
+html[lang="hi"] .wh-wk,
+html[lang="hi"] .rt-lbl,
+html[lang="hi"] .d,
+html[lang="hi"] .strip-scale {
+  letter-spacing: 0;
+  text-transform: none;
+}
+html[lang="hi"] .d {
+  font-size: 10.5px;
+}
+html[lang="hi"] .wh-wk {
+  font-size: 9px;
+}
