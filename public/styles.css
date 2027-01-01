@@ -776,18 +776,18 @@ textarea:focus { border-color: var(--chrome); }
     0 6px 18px -8px color-mix(in srgb, var(--s, #000) 38%, transparent);
 }
 .row.cur {
-  background: color-mix(in srgb, var(--s, var(--chrome)) 10%, var(--card));
-  border-bottom-color: color-mix(in srgb, var(--s, var(--line)) 34%, var(--line));
+  background: color-mix(in srgb, var(--s, var(--chrome)) 12%, var(--card));
+  border-bottom-color: color-mix(in srgb, var(--s, var(--line)) 38%, var(--line));
   box-shadow:
     inset 3.5px 0 0 var(--s, var(--chrome)),
-    inset 0 1px 0 color-mix(in srgb, var(--s, var(--line)) 26%, transparent);
+    inset 0 1px 0 color-mix(in srgb, var(--s, var(--line)) 30%, transparent);
 }
 :root[data-theme="dark"] .row.cur {
-  background: color-mix(in srgb, var(--s, var(--chrome)) 14%, var(--card));
-  border-bottom-color: color-mix(in srgb, var(--s, var(--line)) 36%, var(--line));
+  background: color-mix(in srgb, var(--s, var(--chrome)) 16%, var(--card));
+  border-bottom-color: color-mix(in srgb, var(--s, var(--line)) 40%, var(--line));
   box-shadow:
     inset 3.5px 0 0 var(--s, var(--chrome)),
-    inset 0 1px 0 rgba(255, 255, 255, .07);
+    inset 0 1px 0 rgba(255, 255, 255, .09);
 }
 :root[data-theme="dark"] .row::before {
   background: color-mix(in srgb, var(--s, var(--acc)) 19%, var(--card));
@@ -862,10 +862,16 @@ textarea:focus { border-color: var(--chrome); }
   height: 32px;
   margin: 0 auto;
   border-radius: 50%;
-  border: 1.75px solid var(--ink);
-  background: color-mix(in srgb, var(--ink) 8%, transparent);
-  color: var(--ink);
+  border: 0;
+  background: var(--ink);
+  color: var(--card);
   font-weight: 800;
+  box-shadow: 0 2px 6px rgba(28, 27, 24, 0.20);
+}
+:root[data-theme="dark"] .c.t {
+  background: var(--ink);
+  color: var(--bg);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.46);
 }
 .c.m { line-height: 1.05; }
 .c small {
@@ -883,11 +889,15 @@ textarea:focus { border-color: var(--chrome); }
   white-space: nowrap;
 }
 .c.t.m {
+  width: 34px;
   height: 34px;
   padding-top: 7px;
+  font-size: 14px;
 }
 .c.t.m small {
-  top: 3px;
+  top: 4px;
+  font-size: 7px;
+  opacity: 0.86;
 }
 .c.t small { color: inherit; }
 
@@ -2774,62 +2784,68 @@ html.rh-lens-open body {
   opacity: 1;
 }
 
-/* ---------- Optional Month Highlights (Two-Tone Combos + Per-Week Season Tint) ---------- */
+/* ---------- Optional Month Highlights (Curated Warm Stone Combos + Per-Week Season Tint) ---------- */
 .cal[data-mh="1"] {
-  --mh-odd: rgba(186, 166, 132, 0.14);
-  --mh-even: rgba(134, 152, 170, 0.11);
-  --mh-bdr: rgba(28, 27, 24, 0.24);
+  --mh-odd: rgba(180, 158, 122, 0.14);
+  --mh-even: rgba(126, 146, 168, 0.12);
+  --mh-bdr: rgba(28, 27, 24, 0.22);
 }
 .cal[data-mh="1"][data-mhp="sage"] {
-  --mh-odd: rgba(84, 140, 112, 0.13);
-  --mh-even: rgba(202, 176, 126, 0.13);
-  --mh-bdr: rgba(54, 102, 80, 0.28);
+  --mh-odd: rgba(76, 134, 106, 0.13);
+  --mh-even: rgba(196, 166, 114, 0.13);
+  --mh-bdr: rgba(54, 102, 80, 0.26);
 }
-.cal[data-mh="1"][data-mhp="sky"] {
-  --mh-odd: rgba(78, 130, 184, 0.13);
-  --mh-even: rgba(190, 126, 116, 0.12);
-  --mh-bdr: rgba(62, 96, 138, 0.28);
+.cal[data-mh="1"][data-mhp="dusk"] {
+  --mh-odd: rgba(92, 116, 166, 0.12);
+  --mh-even: rgba(182, 122, 102, 0.12);
+  --mh-bdr: rgba(74, 92, 132, 0.26);
 }
 .cal[data-mh="1"][data-mhp="season"] .row {
-  --mh-odd: color-mix(in srgb, var(--s, var(--acc2)) 14%, transparent);
-  --mh-even: color-mix(in srgb, var(--s, var(--acc2)) 14%, transparent);
-  --mh-bdr: color-mix(in srgb, var(--s, var(--acc2)) 46%, var(--border-card));
+  --mh-odd: color-mix(in srgb, var(--s, var(--acc2)) 13%, transparent);
+  --mh-even: color-mix(in srgb, var(--s, var(--acc2)) 13%, transparent);
+  --mh-bdr: color-mix(in srgb, var(--s, var(--acc2)) 44%, var(--border-card));
 }
 
 :root[data-theme="dark"] .cal[data-mh="1"] {
-  --mh-odd: rgba(214, 194, 158, 0.085);
-  --mh-even: rgba(146, 170, 196, 0.075);
-  --mh-bdr: rgba(243, 242, 238, 0.22);
+  --mh-odd: rgba(214, 194, 158, 0.09);
+  --mh-even: rgba(146, 170, 196, 0.08);
+  --mh-bdr: rgba(243, 242, 238, 0.20);
 }
 :root[data-theme="dark"] .cal[data-mh="1"][data-mhp="sage"] {
-  --mh-odd: rgba(86, 178, 136, 0.11);
-  --mh-even: rgba(214, 188, 134, 0.085);
-  --mh-bdr: rgba(110, 200, 162, 0.28);
+  --mh-odd: rgba(88, 178, 138, 0.11);
+  --mh-even: rgba(214, 184, 128, 0.09);
+  --mh-bdr: rgba(110, 200, 162, 0.26);
 }
-:root[data-theme="dark"] .cal[data-mh="1"][data-mhp="sky"] {
-  --mh-odd: rgba(102, 164, 224, 0.11);
-  --mh-even: rgba(210, 138, 128, 0.09);
-  --mh-bdr: rgba(136, 184, 240, 0.28);
+:root[data-theme="dark"] .cal[data-mh="1"][data-mhp="dusk"] {
+  --mh-odd: rgba(124, 150, 210, 0.11);
+  --mh-even: rgba(206, 140, 118, 0.095);
+  --mh-bdr: rgba(148, 172, 224, 0.26);
 }
 :root[data-theme="dark"] .cal[data-mh="1"][data-mhp="season"] .row {
-  --mh-odd: color-mix(in srgb, var(--s, var(--acc2)) 19%, transparent);
-  --mh-even: color-mix(in srgb, var(--s, var(--acc2)) 19%, transparent);
-  --mh-bdr: color-mix(in srgb, var(--s, var(--acc2)) 48%, rgba(255, 255, 255, 0.16));
+  --mh-odd: color-mix(in srgb, var(--s, var(--acc2)) 18%, transparent);
+  --mh-even: color-mix(in srgb, var(--s, var(--acc2)) 18%, transparent);
+  --mh-bdr: color-mix(in srgb, var(--s, var(--acc2)) 46%, rgba(255, 255, 255, 0.15));
 }
 
-.cal[data-mh="1"] .c.mo-odd:not(.t) {
+.cal[data-mh="1"] .row:not(.cur) .c.mo-odd:not(.t) {
   background-image: linear-gradient(var(--mh-odd), var(--mh-odd));
 }
-.cal[data-mh="1"] .c.mo-even:not(.t) {
+.cal[data-mh="1"] .row:not(.cur) .c.mo-even:not(.t) {
   background-image: linear-gradient(var(--mh-even), var(--mh-even));
 }
-.cal[data-mh="1"] .c.mb-t {
+/* Current week stays one clean unified surface — never double-blends with month tints */
+.cal[data-mh="1"] .row.cur .c.mo-odd,
+.cal[data-mh="1"] .row.cur .c.mo-even {
+  background-image: none;
+}
+/* Stepped month borders — excluded from Current Week row and Today circle for zero stray lines */
+.cal[data-mh="1"] .row:not(.cur) .c.mb-t:not(.t) {
   box-shadow: inset 0 1.5px 0 0 var(--mh-bdr);
 }
-.cal[data-mh="1"] .c.mb-l {
+.cal[data-mh="1"] .row:not(.cur) .c.mb-l:not(.t) {
   box-shadow: inset 1.5px 0 0 0 var(--mh-bdr);
 }
-.cal[data-mh="1"] .c.mb-t.mb-l {
+.cal[data-mh="1"] .row:not(.cur) .c.mb-t.mb-l:not(.t) {
   box-shadow: inset 1.5px 1.5px 0 0 var(--mh-bdr);
 }
 
@@ -2872,10 +2888,10 @@ html.rh-lens-open body {
   flex: none;
   border: 1px solid rgba(28, 27, 24, 0.22);
 }
-.mh-sw-stone { background: linear-gradient(135deg, #d8c8ad 50%, #b8c6d4 50%); }
-.mh-sw-sage { background: linear-gradient(135deg, #86baa0 50%, #e4d2aa 50%); }
-.mh-sw-sky { background: linear-gradient(135deg, #84b4e0 50%, #dca49a 50%); }
 .mh-sw-season { background: conic-gradient(#1f6e7a, #3b8a57, #c87b2b, #8b5a7c, #1f6e7a); border-color: transparent; }
+.mh-sw-stone { background: linear-gradient(135deg, #d6c2a2 50%, #b2c2d2 50%); }
+.mh-sw-sage { background: linear-gradient(135deg, #7cb498 50%, #e0cca0 50%); }
+.mh-sw-dusk { background: linear-gradient(135deg, #8ca0cc 50%, #d49a86 50%); }
 
 /* ---------- Playful Brand Title Press-and-Hold Easter Egg ---------- */
 .brand {
