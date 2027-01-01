@@ -1,11 +1,12 @@
 /*
  Settings bottom sheet:
  - Opens expanded by default via WC.sheet with primary × close icon and frosted scroll-blur header
- - Clean 3-Card hierarchy:
+ - Clean 4-Card hierarchy:
    1. Theme (top)
-   2. Calendar & Rhythm (Season palette, Lunar rhythm, Numbering + smooth Week starts accordion)
-   3. Backup & Sync (2 clean rows, 4 buttons at rest: Personal Data & Settings Preset)
- - Single active inline drawer at a time with dedicated × dismiss icon (zero 8-button clutter)
+   2. Language (English | हिन्दी) + smooth sub-options (Numerals for Hindi, Naming style for English)
+   3. Calendar & Rhythm (Season palette, Lunar rhythm, Numbering + smooth Week starts accordion)
+   4. Backup & Sync (2 clean rows, 4 buttons at rest: Personal Data & Settings Preset) + App Guide
+ - Full English & pure Devanagari Hindi localization via WC.i18n
 */
 (function (root) {
   'use strict';
@@ -14,24 +15,6 @@
 
   var ICON_X = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>';
   var ICON_CLOSE_LG = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>';
-
-  var SEASON_OPTIONS = [
-    {
-      val: 'in',
-      title: 'India · 6 Seasons',
-      desc: 'Shishira (winter), Vasanta (spring), Grishma (summer), Varsha (monsoon), Sharad (autumn), Hemanta (pre-winter).'
-    },
-    {
-      val: 'n',
-      title: 'Northern Hemisphere',
-      desc: 'Europe, USA, Canada, Japan: 4 seasons — Spring (Mar–May), Summer (Jun–Aug), Autumn (Sep–Nov), Winter (Dec–Feb).'
-    },
-    {
-      val: 's',
-      title: 'Southern Hemisphere',
-      desc: 'Australia, New Zealand, South Africa, Brazil: Summer (Dec–Feb) and Winter (Jun–Aug).'
-    }
-  ];
 
   function copyToClipboard(text, onOk, onFail) {
     function legacyCopy() {
@@ -93,9 +76,10 @@
     var colors = WC.colors;
     var store = WC.state;
     var sheet = WC.sheet;
+    var i18n = WC.i18n;
+    var t = i18n.t;
     var S = store.data;
 
-    /* Single active drawer: '' | 'data-exp' | 'data-imp' | 'set-exp' | 'set-imp' */
     var activeDrawer = '';
     var pendingData = null;
     var confirmTimer = 0;
@@ -113,14 +97,19 @@
       );
     }
 
+    function headerMarkup() {
+      return (
+        '<div class="set-head">' +
+          '<div><h3 id="set-title">' + t('settings') + '</h3><span class="set-sub">' + t('settingsSub') + '</span></div>' +
+          '<button class="sh-x" id="set-done" aria-label="' + t('closeSettings') + '">' + ICON_CLOSE_LG + '</button>' +
+        '</div>'
+      );
+    }
+
     var overlay = sheet.open({
       appEl: ctx.appEl,
       labelId: 'set-title',
-      headerHtml:
-        '<div class="set-head">' +
-          '<div><h3 id="set-title">Settings</h3><span class="set-sub">Changes save automatically</span></div>' +
-          '<button class="sh-x" id="set-done" aria-label="Close settings">' + ICON_CLOSE_LG + '</button>' +
-        '</div>',
+      headerHtml: headerMarkup(),
       bodyHtml: '<div id="sb"></div>',
       onClose: function () {
         clearTimeout(confirmTimer);
@@ -131,9 +120,32 @@
     });
     var body = overlay.querySelector('#sb');
 
+    function getSeasonOptions() {
+      return [
+        {
+          val: 'in',
+          title: t('seaInTitle'),
+          desc: i18n.isStandardEn() ? t('seaInDescStd') : t('seaInDesc')
+        },
+        {
+          val: 'n',
+          title: t('seaNTitle'),
+          desc: t('seaNDesc')
+        },
+        {
+          val: 's',
+          title: t('seaSTitle'),
+          desc: t('seaSDesc')
+        }
+      ];
+    }
+
     function mountBody() {
+      var topEl = overlay.querySelector('.sh-top');
+      if (topEl) topEl.innerHTML = headerMarkup();
+
       var seasonVal = S.hemi === 'auto' ? 'in' : S.hemi;
-      var seasonCardsHtml = SEASON_OPTIONS.map(function (opt) {
+      var seasonCardsHtml = getSeasonOptions().map(function (opt) {
         var on = opt.val === seasonVal;
         return (
           '<button type="button" class="sea-opt' + (on ? ' on' : '') + '" data-h="' + opt.val + '" aria-pressed="' + on + '">' +
@@ -143,63 +155,88 @@
         );
       }).join('');
 
+      var isHi = S.lang === 'hi';
+
       body.innerHTML =
         /* Card 1: Theme */
         '<div class="set-card">' +
           '<div class="set-row">' +
-            '<div class="set-lbl">Theme<small>Match device or lock Light / Dark</small></div>' +
-            segHtml('t', 'Theme', [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']], S.theme, 'compact') +
+            '<div class="set-lbl">' + t('theme') + '<small>' + t('themeSub') + '</small></div>' +
+            segHtml('t', t('theme'), [['auto', t('themeAuto')], ['light', t('themeLight')], ['dark', t('themeDark')]], S.theme, 'compact') +
           '</div>' +
         '</div>' +
 
-        /* Card 2: Calendar & Rhythm */
+        /* Card 2: Language & Script (Directly below Theme) */
         '<div class="set-card">' +
-          '<div class="set-row col">' +
-            '<div class="set-top-line">' +
-              '<div class="set-lbl">Season palette<small>Colours each week by natural seasonal shift</small></div>' +
-              '<div class="swatches" id="set-swatches" aria-hidden="true"></div>' +
-            '</div>' +
-            '<div class="sea-list" role="group" aria-label="Season palette">' + seasonCardsHtml + '</div>' +
-          '</div>' +
           '<div class="set-row">' +
-            '<div class="set-lbl">Lunar rhythm<small>Full Moon, New Moon &amp; Moon phase</small></div>' +
-            segHtml('lu', 'Lunar rhythm', [[1, 'On'], [0, 'Off']], S.lunar, 'compact') +
+            '<div class="set-lbl">' + t('language') + '<small>' + t('languageSub') + '</small></div>' +
+            segHtml('lg', t('language'), [['en', t('langEn')], ['hi', t('langHi')]], S.lang, 'compact') +
           '</div>' +
-          '<div class="set-row">' +
-            '<div class="set-lbl">Numbering<small id="set-mode-hint"></small></div>' +
-            segHtml('m', 'Week numbering', [['jan1', 'Jan 1'], ['iso', 'ISO 8601']], S.mode, 'compact') +
-          '</div>' +
-          '<div class="set-collapse' + (S.mode === 'jan1' ? '' : ' closed') + '" id="set-start-wrap" aria-hidden="' + (S.mode !== 'jan1') + '">' +
+          '<div class="set-collapse' + (isHi ? '' : ' closed') + '" id="set-num-wrap" aria-hidden="' + (!isHi) + '">' +
             '<div class="set-collapse-in">' +
               '<div class="set-row set-row-sub">' +
-                '<div class="set-lbl">Week starts<small>First column of each week</small></div>' +
-                segHtml('s', 'Week starts', [[0, 'Sun'], [1, 'Mon']], S.start, 'compact') +
+                '<div class="set-lbl">' + t('numerals') + '<small>' + t('numeralsSub') + '</small></div>' +
+                segHtml('nm', t('numerals'), [['devanagari', 'देवनागरी (१२३)'], ['roman', 'रोमन (123)']], S.numerals, 'compact') +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="set-collapse' + (!isHi ? '' : ' closed') + '" id="set-terms-wrap" aria-hidden="' + isHi + '">' +
+            '<div class="set-collapse-in">' +
+              '<div class="set-row set-row-sub">' +
+                '<div class="set-lbl">' + t('namingStyle') + '<small>' + t('namingStyleSub') + '</small></div>' +
+                segHtml('tm', t('namingStyle'), [['indian', t('namingIndian')], ['standard', t('namingStandard')]], S.terms, 'compact') +
               '</div>' +
             '</div>' +
           '</div>' +
         '</div>' +
 
-        /* Card 3: Unified, Minimal Backup & Sync (Just 2 rows, 4 buttons at rest) */
+        /* Card 3: Calendar & Rhythm */
+        '<div class="set-card">' +
+          '<div class="set-row col">' +
+            '<div class="set-top-line">' +
+              '<div class="set-lbl">' + t('seasonPalette') + '<small>' + t('seasonPaletteSub') + '</small></div>' +
+              '<div class="swatches" id="set-swatches" aria-hidden="true"></div>' +
+            '</div>' +
+            '<div class="sea-list" role="group" aria-label="' + t('seasonPalette') + '">' + seasonCardsHtml + '</div>' +
+          '</div>' +
+          '<div class="set-row">' +
+            '<div class="set-lbl">' + t('lunarRhythm') + '<small>' + t('lunarRhythmSub') + '</small></div>' +
+            segHtml('lu', t('lunarRhythm'), [[1, t('on')], [0, t('off')]], S.lunar, 'compact') +
+          '</div>' +
+          '<div class="set-row">' +
+            '<div class="set-lbl">' + t('numbering') + '<small id="set-mode-hint"></small></div>' +
+            segHtml('m', t('weekNumberingAria'), [['jan1', t('modeJan1')], ['iso', t('modeIso')]], S.mode, 'compact') +
+          '</div>' +
+          '<div class="set-collapse' + (S.mode === 'jan1' ? '' : ' closed') + '" id="set-start-wrap" aria-hidden="' + (S.mode !== 'jan1') + '">' +
+            '<div class="set-collapse-in">' +
+              '<div class="set-row set-row-sub">' +
+                '<div class="set-lbl">' + t('weekStarts') + '<small>' + t('weekStartsSub') + '</small></div>' +
+                segHtml('s', t('weekStarts'), [[0, t('sunShort')], [1, t('monShort')]], S.start, 'compact') +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+
+        /* Card 4: Backup & Sync */
         '<div class="set-card" id="set-backup-card">' +
           '<div class="set-card-head">' +
-            '<div class="set-lbl">Backup &amp; Sync<small id="set-data-sum"></small></div>' +
+            '<div class="set-lbl">' + t('backupSync') + '<small id="set-data-sum"></small></div>' +
           '</div>' +
 
-          /* Row 1: Personal Data (Notes & ratings only) */
           '<div class="set-row">' +
-            '<div class="set-lbl">Personal Data<small>Notes &amp; ratings only</small></div>' +
+            '<div class="set-lbl">' + t('personalData') + '<small>' + t('personalDataSub') + '</small></div>' +
             '<div class="act-row">' +
-              '<button class="act-btn" data-dr="data-exp">Export</button>' +
-              '<button class="act-btn" data-dr="data-imp">Import</button>' +
+              '<button class="act-btn" data-dr="data-exp">' + t('exportBtn') + '</button>' +
+              '<button class="act-btn" data-dr="data-imp">' + t('importBtn') + '</button>' +
             '</div>' +
           '</div>' +
           '<div class="set-collapse closed" id="dr-data-exp" aria-hidden="true">' +
             '<div class="set-collapse-in">' +
               '<div class="bk-drawer">' +
-                '<div class="paste-head"><span>Export notes &amp; ratings</span><button type="button" class="mini-x" data-close-dr="1" aria-label="Close">' + ICON_X + '</button></div>' +
+                '<div class="paste-head"><span>' + t('exportNotesHead') + '</span><button type="button" class="mini-x" data-close-dr="1" aria-label="' + t('close') + '">' + ICON_X + '</button></div>' +
                 '<div class="act-row">' +
-                  '<button class="act-btn" id="data-dl">Download .json</button>' +
-                  '<button class="act-btn" id="data-cp">Copy JSON</button>' +
+                  '<button class="act-btn" id="data-dl">' + t('downloadJson') + '</button>' +
+                  '<button class="act-btn" id="data-cp">' + t('copyJson') + '</button>' +
                 '</div>' +
               '</div>' +
             '</div>' +
@@ -207,33 +244,32 @@
           '<div class="set-collapse closed" id="dr-data-imp" aria-hidden="true">' +
             '<div class="set-collapse-in">' +
               '<div class="bk-drawer">' +
-                '<div class="paste-head"><span>Import notes &amp; ratings</span><button type="button" class="mini-x" data-close-dr="1" aria-label="Close">' + ICON_X + '</button></div>' +
+                '<div class="paste-head"><span>' + t('importNotesHead') + '</span><button type="button" class="mini-x" data-close-dr="1" aria-label="' + t('close') + '">' + ICON_X + '</button></div>' +
                 '<div class="act-row">' +
-                  '<button class="act-btn" id="data-file-btn">Choose .json file</button>' +
+                  '<button class="act-btn" id="data-file-btn">' + t('chooseJson') + '</button>' +
                   '<input type="file" id="data-file" class="sr-file" accept=".json,application/json">' +
                 '</div>' +
-                '<textarea id="data-im" aria-label="Personal data JSON" placeholder="Or paste your exported notes JSON here…"></textarea>' +
+                '<textarea id="data-im" aria-label="' + t('personalData') + '" placeholder="' + t('pasteDataPh') + '"></textarea>' +
                 '<div class="paste-err" id="data-err" hidden></div>' +
-                '<div class="act-row" id="data-actions"><button class="act-btn primary" id="data-apply">Restore data</button></div>' +
+                '<div class="act-row" id="data-actions"><button class="act-btn primary" id="data-apply">' + t('restoreData') + '</button></div>' +
               '</div>' +
             '</div>' +
           '</div>' +
 
-          /* Row 2: Settings Preset (Shareable — no notes included) */
           '<div class="set-row">' +
-            '<div class="set-lbl">Settings Preset<small>Shareable · no notes included</small></div>' +
+            '<div class="set-lbl">' + t('settingsPreset') + '<small>' + t('settingsPresetSub') + '</small></div>' +
             '<div class="act-row">' +
-              '<button class="act-btn" data-dr="set-exp">Export</button>' +
-              '<button class="act-btn" data-dr="set-imp">Import</button>' +
+              '<button class="act-btn" data-dr="set-exp">' + t('exportBtn') + '</button>' +
+              '<button class="act-btn" data-dr="set-imp">' + t('importBtn') + '</button>' +
             '</div>' +
           '</div>' +
           '<div class="set-collapse closed" id="dr-set-exp" aria-hidden="true">' +
             '<div class="set-collapse-in">' +
               '<div class="bk-drawer">' +
-                '<div class="paste-head"><span>Share theme, seasons &amp; rules</span><button type="button" class="mini-x" data-close-dr="1" aria-label="Close">' + ICON_X + '</button></div>' +
+                '<div class="paste-head"><span>' + t('shareSetHead') + '</span><button type="button" class="mini-x" data-close-dr="1" aria-label="' + t('close') + '">' + ICON_X + '</button></div>' +
                 '<div class="act-row">' +
-                  '<button class="act-btn" id="set-dl">Download .json</button>' +
-                  '<button class="act-btn" id="set-cp">Copy JSON</button>' +
+                  '<button class="act-btn" id="set-dl">' + t('downloadJson') + '</button>' +
+                  '<button class="act-btn" id="set-cp">' + t('copyJson') + '</button>' +
                 '</div>' +
               '</div>' +
             '</div>' +
@@ -241,24 +277,24 @@
           '<div class="set-collapse closed" id="dr-set-imp" aria-hidden="true">' +
             '<div class="set-collapse-in">' +
               '<div class="bk-drawer">' +
-                '<div class="paste-head"><span>Apply shared settings</span><button type="button" class="mini-x" data-close-dr="1" aria-label="Close">' + ICON_X + '</button></div>' +
+                '<div class="paste-head"><span>' + t('applySetHead') + '</span><button type="button" class="mini-x" data-close-dr="1" aria-label="' + t('close') + '">' + ICON_X + '</button></div>' +
                 '<div class="act-row">' +
-                  '<button class="act-btn" id="set-file-btn">Choose .json file</button>' +
+                  '<button class="act-btn" id="set-file-btn">' + t('chooseJson') + '</button>' +
                   '<input type="file" id="set-file" class="sr-file" accept=".json,application/json">' +
                 '</div>' +
-                '<textarea id="set-im" aria-label="Settings preset JSON" placeholder="Or paste a shared settings JSON here…"></textarea>' +
+                '<textarea id="set-im" aria-label="' + t('settingsPreset') + '" placeholder="' + t('pasteSetPh') + '"></textarea>' +
                 '<div class="paste-err" id="set-err" hidden></div>' +
-                '<div class="act-row"><button class="act-btn primary" id="set-apply">Apply settings</button></div>' +
+                '<div class="act-row"><button class="act-btn primary" id="set-apply">' + t('applySettings') + '</button></div>' +
               '</div>' +
             '</div>' +
           '</div>' +
         '</div>' +
 
-        /* Card 4: App Guide */
+        /* Card 5: App Guide */
         '<div class="set-card">' +
           '<div class="set-row">' +
-            '<div class="set-lbl">App Guide<small>Seasons, ribbon scrubber, peek &amp; notes</small></div>' +
-            '<button class="act-btn" id="set-guide">Show guide</button>' +
+            '<div class="set-lbl">' + t('appGuide') + '<small>' + t('appGuideSub') + '</small></div>' +
+            '<button class="act-btn" id="set-guide">' + t('showGuide') + '</button>' +
           '</div>' +
         '</div>';
     }
@@ -294,16 +330,31 @@
         btn.setAttribute('aria-pressed', String(on));
       });
 
+      syncSeg('t', S.theme);
+      syncSeg('lg', S.lang);
+      syncSeg('nm', S.numerals);
+      syncSeg('tm', S.terms);
       syncSeg('lu', S.lunar);
       syncSeg('m', S.mode);
       syncSeg('s', S.start);
-      syncSeg('t', S.theme);
+
+      var isHi = S.lang === 'hi';
+      var numWrap = body.querySelector('#set-num-wrap');
+      if (numWrap) {
+        numWrap.classList.toggle('closed', !isHi);
+        numWrap.setAttribute('aria-hidden', String(!isHi));
+        numWrap.inert = !isHi;
+      }
+      var termsWrap = body.querySelector('#set-terms-wrap');
+      if (termsWrap) {
+        termsWrap.classList.toggle('closed', isHi);
+        termsWrap.setAttribute('aria-hidden', String(isHi));
+        termsWrap.inert = isHi;
+      }
 
       var modeHintEl = body.querySelector('#set-mode-hint');
       if (modeHintEl) {
-        modeHintEl.textContent = S.mode === 'iso'
-          ? 'ISO 8601 · Always starts Monday'
-          : 'Week 1 contains Jan 1';
+        modeHintEl.textContent = S.mode === 'iso' ? t('modeIsoHint') : t('modeJan1Hint');
       }
 
       var startWrap = body.querySelector('#set-start-wrap');
@@ -319,12 +370,16 @@
       var dataEl = body.querySelector('#set-data-sum');
       if (dataEl) {
         dataEl.textContent = (noteCount || rateCount)
-          ? noteCount + ' note' + (noteCount === 1 ? '' : 's') + ' · ' + rateCount + ' rating' + (rateCount === 1 ? '' : 's') + ' on this device'
-          : 'Stored privately on this device';
+          ? t('deviceSummary', {
+              n: noteCount,
+              ns: noteCount === 1 ? '' : 's',
+              r: rateCount,
+              rs: rateCount === 1 ? '' : 's'
+            })
+          : t('storedPrivately');
       }
 
       body.classList.toggle('has-dr', !!activeDrawer);
-      /* Sync single-active Backup & Sync inline drawer */
       ['data-exp', 'data-imp', 'set-exp', 'set-imp'].forEach(function (key) {
         var isOpen = activeDrawer === key;
         var wrap = body.querySelector('#dr-' + key);
@@ -354,7 +409,7 @@
       pendingData = null;
       clearTimeout(confirmTimer);
       var actions = body.querySelector('#data-actions');
-      if (actions) actions.innerHTML = '<button class="act-btn primary" id="data-apply">Restore data</button>';
+      if (actions) actions.innerHTML = '<button class="act-btn primary" id="data-apply">' + t('restoreData') + '</button>';
     }
 
     function completeDataRestore(parsed) {
@@ -363,7 +418,12 @@
       store.applyDataBackup(parsed);
       ctx.applyStateTransition({ structure: false, appearance: false });
       syncUI(true);
-      ctx.showToast('Imported ' + parsed.noteCount + ' note' + (parsed.noteCount === 1 ? '' : 's') + ' & ' + parsed.rateCount + ' rating' + (parsed.rateCount === 1 ? '' : 's') + '.');
+      ctx.showToast(t('toastImported', {
+        n: parsed.noteCount,
+        ns: parsed.noteCount === 1 ? '' : 's',
+        r: parsed.rateCount,
+        rs: parsed.rateCount === 1 ? '' : 's'
+      }));
     }
 
     function handleDataImportText(rawText) {
@@ -377,8 +437,8 @@
           var actions = body.querySelector('#data-actions');
           if (actions) {
             actions.innerHTML =
-              '<button class="act-btn danger" id="data-confirm">Replace with ' + parsed.noteCount + ' notes &amp; ' + parsed.rateCount + ' ratings?</button>' +
-              '<button class="act-btn" id="data-cancel">Cancel</button>';
+              '<button class="act-btn danger" id="data-confirm">' + t('replaceConfirm', { n: parsed.noteCount, r: parsed.rateCount }) + '</button>' +
+              '<button class="act-btn" id="data-cancel">' + t('cancel') + '</button>';
           }
           clearTimeout(confirmTimer);
           confirmTimer = setTimeout(resetPendingData, 9000);
@@ -399,8 +459,9 @@
         var diff = store.applySettingsBackup(parsed);
         activeDrawer = '';
         ctx.applyStateTransition({ structure: diff.structureChanged, appearance: diff.appearanceChanged });
+        mountBody();
         syncUI(true);
-        ctx.showToast('Settings applied — your notes & ratings are untouched.');
+        ctx.showToast(t('toastSetApplied'));
       } catch (err) {
         activeDrawer = 'set-imp';
         syncUI(false);
@@ -411,7 +472,7 @@
     function flashCopied(btnId, label, toastMsg) {
       if (!overlay.isConnected) return;
       var btn = body.querySelector('#' + btnId);
-      if (btn) btn.textContent = 'Copied ✓';
+      if (btn) btn.textContent = t('copiedTick');
       clearTimeout(copyTimers[btnId]);
       copyTimers[btnId] = setTimeout(function () {
         var b = body.querySelector('#' + btnId);
@@ -436,12 +497,12 @@
       input.value = '';
       if (!file) return;
       if (file.size > 2 * 1024 * 1024) {
-        ctx.showToast('File too large (max 2 MB JSON).');
+        ctx.showToast(t('toastFileTooBig'));
         return;
       }
       var reader = new FileReader();
       reader.onerror = function () {
-        if (overlay.isConnected) ctx.showToast('Could not read file.');
+        if (overlay.isConnected) ctx.showToast(t('toastFileReadErr'));
       };
       reader.onload = function () {
         if (!overlay.isConnected) return;
@@ -495,8 +556,6 @@
         syncUI(false);
         clearTimeout(drScrollTimer);
         if (activeDrawer) {
-          /* Fixed centered anchor (~148px below header): runs once after drawer layout opens,
-             and stays 0px locked when switching between Import and Export */
           drScrollTimer = setTimeout(function () {
             var shBody = overlay.querySelector('.sh-body');
             var card = body.querySelector('#set-backup-card');
@@ -541,6 +600,7 @@
         var oldStart = S.start;
         var changedStructure = false;
         var changedAppearance = false;
+        var remountSettings = false;
 
         if (groupId === 'm') {
           if (S.mode === val) return;
@@ -558,35 +618,58 @@
           if (S.lunar === +val) return;
           S.lunar = +val;
           changedAppearance = false;
+        } else if (groupId === 'lg') {
+          if (S.lang === val) return;
+          S.lang = val;
+          changedAppearance = true;
+          remountSettings = true;
+        } else if (groupId === 'nm') {
+          if (S.numerals === val) return;
+          S.numerals = val;
+          changedAppearance = true;
+          remountSettings = true;
+        } else if (groupId === 'tm') {
+          if (S.terms === val) return;
+          S.terms = val;
+          changedAppearance = true;
+          remountSettings = true;
         }
 
         if (changedStructure) store.remapEntries(oldMode, oldStart);
         store.saveNow();
-        syncUI(false);
-        if (groupId === 't') {
-          ctx.applyStateTransition({ structure: false, appearance: true });
+        if (remountSettings) {
+          var shBody = overlay.querySelector('.sh-body');
+          var prevTop = shBody ? shBody.scrollTop : 0;
+          mountBody();
+          syncUI(false);
+          if (shBody) shBody.scrollTop = prevTop;
+          ctx.applyStateTransition({ structure: false, appearance: true, locale: true });
         } else {
-          deferStateTransition({ structure: changedStructure, appearance: changedAppearance });
+          syncUI(false);
+          if (groupId === 't') {
+            ctx.applyStateTransition({ structure: false, appearance: true });
+          } else {
+            deferStateTransition({ structure: changedStructure, appearance: changedAppearance });
+          }
         }
         return;
       }
 
-      /* Personal Data actions */
       if (btn.id === 'data-dl') {
         var stamp = new Date().toISOString().slice(0, 10);
         downloadJson(
           'week-calendar-data-' + stamp + '.json',
           store.exportDataBackup(),
-          function (msg) { ctx.showToast(msg || 'Personal data JSON downloaded.'); },
-          function (msg) { ctx.showToast(msg || 'Download blocked — try Copy JSON.'); }
+          function (msg) { ctx.showToast(msg || t('toastDataDl')); },
+          function (msg) { ctx.showToast(msg || t('toastDlBlocked')); }
         );
         return;
       }
       if (btn.id === 'data-cp') {
         copyToClipboard(
           store.exportDataBackup(),
-          function () { flashCopied('data-cp', 'Copy JSON', 'Notes & ratings JSON copied.'); },
-          function () { ctx.showToast('Copy blocked here — use Download .json.'); }
+          function () { flashCopied('data-cp', t('copyJson'), t('toastDataCp')); },
+          function () { ctx.showToast(t('toastCpBlocked')); }
         );
         return;
       }
@@ -609,21 +692,20 @@
         return;
       }
 
-      /* Settings Preset actions */
       if (btn.id === 'set-dl') {
         downloadJson(
           'week-calendar-settings.json',
           store.exportSettingsBackup(),
-          function (msg) { ctx.showToast(msg || 'Settings preset downloaded.'); },
-          function (msg) { ctx.showToast(msg || 'Download blocked — try Copy JSON.'); }
+          function (msg) { ctx.showToast(msg || t('toastSetDl')); },
+          function (msg) { ctx.showToast(msg || t('toastDlBlocked')); }
         );
         return;
       }
       if (btn.id === 'set-cp') {
         copyToClipboard(
           store.exportSettingsBackup(),
-          function () { flashCopied('set-cp', 'Copy JSON', 'Shareable settings JSON copied.'); },
-          function () { ctx.showToast('Copy blocked here — use Download .json.'); }
+          function () { flashCopied('set-cp', t('copyJson'), t('toastSetCp')); },
+          function () { ctx.showToast(t('toastCpBlocked')); }
         );
         return;
       }

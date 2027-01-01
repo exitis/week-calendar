@@ -18,11 +18,11 @@ global.localStorage = {
   removeItem: (k) => memStorage.delete(k)
 };
 
-for (const file of ['dates.js', 'lunar.js', 'colors.js', 'state.js']) {
+for (const file of ['i18n.js', 'dates.js', 'lunar.js', 'colors.js', 'state.js']) {
   require(path.join(PUBLIC, 'js', file));
 }
 
-const { dates, lunar, colors, state } = window.WC;
+const { i18n, icons, dates, lunar, colors, state } = window.WC;
 
 let passed = 0;
 function test(name, fn) {
@@ -373,6 +373,57 @@ test('state: sanitizeEntries filters empty HTML ghost notes & remapEntries clamp
   assert.strictEqual(res.notes['2026-1'], undefined);
   assert.strictEqual(res.notes['2026-2'], undefined);
   assert.strictEqual(res.notes['2026-3'], '<b>Real note</b>');
+});
+
+
+test('i18n & icons: Hindi Devanagari/Roman numerals, English Indian/Standard naming, Season & Star SVGs', () => {
+  state.load();
+  // Default English + Indian terms
+  state.data.lang = 'en';
+  state.data.terms = 'indian';
+  state.data.numerals = 'devanagari';
+  assert.strictEqual(i18n.num(2026), '2026');
+  assert.strictEqual(dates.seasonInfo(Date.UTC(2026, 0, 15), 'in').name, 'Shishira');
+  assert.strictEqual(dates.seasonInfo(Date.UTC(2026, 0, 15), 'in').key, 'shishira');
+  assert.strictEqual(i18n.fullMoonName(), 'Purnima');
+  assert.strictEqual(i18n.newMoonName(), 'Amavasya');
+
+  // English + Standard terms
+  state.data.terms = 'standard';
+  assert.strictEqual(dates.seasonInfo(Date.UTC(2026, 0, 15), 'in').name, 'Peak Winter');
+  assert.strictEqual(dates.seasonInfo(Date.UTC(2026, 6, 15), 'in').name, 'Monsoon');
+  assert.strictEqual(i18n.fullMoonName(), 'Full Moon');
+  assert.strictEqual(i18n.newMoonName(), 'New Moon');
+
+  // Hindi + Devanagari numerals
+  state.data.lang = 'hi';
+  state.data.numerals = 'devanagari';
+  assert.strictEqual(i18n.num(2026), '२०२६');
+  assert.strictEqual(i18n.num('W52'), 'W५२');
+  assert.strictEqual(dates.seasonInfo(Date.UTC(2026, 0, 15), 'in').name, 'शिशिर');
+  assert.strictEqual(i18n.fullMoonName(), 'पूर्णिमा');
+  assert.strictEqual(i18n.newMoonName(), 'अमावस्या');
+
+  // Hindi + Roman numerals
+  state.data.numerals = 'roman';
+  assert.strictEqual(i18n.num(2026), '2026');
+
+  // Settings preset includes lang/numerals/terms
+  const preset = JSON.parse(state.exportSettingsBackup());
+  assert.strictEqual(preset.lang, 'hi');
+  assert.strictEqual(preset.numerals, 'roman');
+  assert.strictEqual(preset.terms, 'standard');
+
+  // Shared Season SVG & 3-Star Rating HTML
+  const svg = icons.seasonSvg('grishma', '#b45309', 14);
+  assert(svg.includes('<svg') && svg.includes('#b45309'));
+  const stars = icons.renderStarsHtml({ id: 'hr', rate: 2 });
+  assert(stars.includes('lvl-2') && (stars.match(/star-btn/g) || []).length === 3);
+
+  // Restore defaults for cleanliness
+  state.data.lang = 'en';
+  state.data.terms = 'indian';
+  state.data.numerals = 'devanagari';
 });
 
 console.log(`\nALL ${passed} UNIT TEST SUITES PASSED.`);

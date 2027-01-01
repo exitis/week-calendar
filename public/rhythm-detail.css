@@ -78,20 +78,11 @@ html.wc-no-splash .wc-splash {
   animation: wcWordIn 280ms cubic-bezier(0.22, 1, 0.36, 1) 190ms forwards;
 }
 
-@keyframes wcMarkSettle {
-  to { opacity: 1; transform: scale(1) translateY(0); }
-}
-@keyframes wcBarDraw {
-  to { opacity: 1; transform: scaleX(1); }
-}
-@keyframes wcDotPop {
-  to { opacity: 1; transform: scale(1); }
-}
-@keyframes wcWordIn {
-  to { opacity: 0.78; transform: translateY(0); }
-}
+@keyframes wcMarkSettle { to { opacity: 1; transform: scale(1) translateY(0); } }
+@keyframes wcBarDraw { to { opacity: 1; transform: scaleX(1); } }
+@keyframes wcDotPop { to { opacity: 1; transform: scale(1); } }
+@keyframes wcWordIn { to { opacity: 0.78; transform: translateY(0); } }
 
-/* Choreographed live-app entry: crisp staggered elevation, zero muddy blur */
 html.wc-splashing #app .top,
 html.wc-splashing #app .tabs {
   opacity: 0;
@@ -138,7 +129,7 @@ html.wc-splash-revealing #app .pager {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   2. CONTINUOUS MULTI-YEAR CALENDAR DIVIDERS & CROSS-YEAR HEADER
+   2. CROSS-YEAR HEADER TYPOGRAPHY (Purely Continuous — No Year Dividers)
    ═══════════════════════════════════════════════════════════════════════════ */
 .yr span.span-yrs {
   font-size: 16.5px;
@@ -146,37 +137,12 @@ html.wc-splash-revealing #app .pager {
   letter-spacing: -0.025em;
   white-space: nowrap;
 }
-.yr-div {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px 6px;
-  user-select: none;
-  -webkit-user-select: none;
-  pointer-events: none;
-}
-.yr-div-line {
-  flex: 1;
-  height: 1px;
-  background: var(--border-card);
-}
-.yr-div-pill {
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  color: var(--mute);
-  background: var(--card-soft);
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  padding: 2px 10px;
-  font-variant-numeric: tabular-nums;
-}
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   3. CURRENT WEEK SEASON & MOON TILES — Concentric, Tactile, Clearly Clickable
+   3. CURRENT WEEK SEASON & MOON TILES — Compact, Tactile, Clearly Clickable
    ═══════════════════════════════════════════════════════════════════════════ */
 .wk-rhythm-grid {
-  gap: 10px;
+  gap: 9px;
 }
 .rt-tile[data-rt] {
   position: relative;
@@ -184,7 +150,7 @@ html.wc-splash-revealing #app .pager {
   background: var(--card-elev, var(--card));
   border: 1px solid var(--border-card);
   border-radius: var(--rad-md, 14px);
-  padding: 12px 13px 11px;
+  padding: 10px 12px 9px;
   box-shadow: 0 1px 3px rgba(28, 27, 24, 0.04);
   text-align: left;
   transition:
@@ -217,39 +183,39 @@ html.wc-splash-revealing #app .pager {
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  margin-bottom: 6px;
+  margin-bottom: 4px;
 }
 .rt-tile[data-rt] .rt-lbl {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 11px;
+  gap: 5px;
+  font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--mute);
 }
 .rt-tile[data-rt] .rt-val {
-  font-size: 16.5px;
+  font-size: 15.5px;
   font-weight: 800;
   color: var(--ink);
   letter-spacing: -0.018em;
   line-height: 1.2;
 }
 .rt-tile[data-rt] .rt-sub {
-  margin-top: 3px;
-  font-size: 11.5px;
+  margin-top: 2px;
+  font-size: 11px;
   font-weight: 600;
   color: var(--mute);
-  line-height: 1.3;
+  line-height: 1.28;
   font-variant-numeric: tabular-nums;
 }
 .rt-tap-cue {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: 21px;
+  height: 21px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--ink) 6%, transparent);
   color: var(--mute);
@@ -267,62 +233,36 @@ html.wc-splash-revealing #app .pager {
   }
 }
 
-/* Notes-first layout spacing on Current Week & Week Sheet */
+/* Compact Notes + Inline Star Rating spacing (Zero divider line!) */
 .wk-notes-block {
-  margin-top: 18px;
+  margin-top: 12px;
 }
 .wk-notes-block .q {
   margin-top: 0;
+  margin-bottom: 6px;
 }
 .wk-rate-block {
-  margin-top: 18px;
-  padding-top: 16px;
-  border-top: 1px solid var(--line);
+  margin-top: 10px;
+  padding-top: 0;
+  border-top: 0;
 }
-.wk-star-seg {
+.wk-rate-block.wk-rate-inline {
   display: flex;
-  gap: 10px;
   align-items: center;
-  border: 0;
-  background: transparent;
-  padding: 0;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 13px;
+  border-radius: var(--rad-md, 14px);
+  background: var(--card);
+  border: 1px solid var(--border-card);
+  box-shadow: var(--sh-sm);
 }
-.wk-star-seg.off {
-  opacity: 0.45;
-  pointer-events: none;
-}
-.wk-star-btn {
-  border: 0;
-  background: transparent;
-  padding: 4px;
-  cursor: pointer;
-  line-height: 0;
-  color: var(--mute);
-  transition: color var(--t2) var(--ez), transform var(--t1) var(--ez);
-}
-.wk-star-btn .wk-star-ico {
-  width: var(--star-sz, 22px);
-  height: var(--star-sz, 22px);
-  fill: currentColor;
-}
-.wk-star-btn.lit {
-  color: var(--lun-full, #d99b26);
-}
-.wk-star-btn.exact .wk-star-ico {
-  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--lun-full, #d99b26) 45%, transparent));
-}
-.wk-star-btn:active {
-  transform: scale(0.94);
-}
-.wt-star-demo .wk-star-seg {
-  justify-content: center;
-}
-.wt-star-demo .wk-star-btn.lit {
-  color: var(--lun-full, #d99b26);
+.wk-rate-block.wk-rate-inline .q {
+  margin: 0;
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   4. BORDERLESS ATMOSPHERIC FLOATING WHEELS — Connected Origin Transition
+   4. BORDERLESS ATMOSPHERIC FLOATING WHEELS — Non-Blocking Translucent Veil
    ═══════════════════════════════════════════════════════════════════════════ */
 html.rh-lens-open,
 html.rh-lens-open body {
@@ -335,9 +275,10 @@ html.rh-lens-open body {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: max(24px, env(safe-area-inset-top, 0)) max(16px, env(safe-area-inset-right, 0)) max(24px, env(safe-area-inset-bottom, 0)) max(16px, env(safe-area-inset-left, 0));
+  padding: max(76px, env(safe-area-inset-top, 0)) max(16px, env(safe-area-inset-right, 0)) max(24px, env(safe-area-inset-bottom, 0)) max(16px, env(safe-area-inset-left, 0));
   isolation: isolate;
 }
+/* Translucent radial veil: keeps top app chrome & tabs gently visible while isolating the wheel */
 .rh-lens-bg {
   position: absolute;
   inset: 0;
@@ -345,29 +286,27 @@ html.rh-lens-open body {
   pointer-events: none;
   opacity: 0;
   background:
-    radial-gradient(circle at 50% 48%, color-mix(in srgb, var(--rh-accent, #1f6e7a) 10%, transparent) 0%, transparent 52%),
-    radial-gradient(ellipse at 50% 50%, rgba(250, 249, 245, 0.90) 0%, rgba(238, 235, 227, 0.94) 100%);
-  backdrop-filter: blur(32px) saturate(1.25);
-  -webkit-backdrop-filter: blur(32px) saturate(1.25);
-  transition: opacity 320ms cubic-bezier(0.22, 1, 0.36, 1);
+    radial-gradient(circle at 50% 52%, color-mix(in srgb, var(--rh-accent, #1f6e7a) 10%, rgba(250, 249, 245, 0.90)) 0%, rgba(244, 242, 236, 0.78) 38%, rgba(244, 242, 236, 0.42) 72%, rgba(244, 242, 236, 0.24) 100%);
+  backdrop-filter: blur(11px) saturate(1.15);
+  -webkit-backdrop-filter: blur(11px) saturate(1.15);
+  transition: opacity 280ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 :root[data-theme="dark"] .rh-lens-bg {
   background:
-    radial-gradient(circle at 50% 48%, color-mix(in srgb, var(--rh-accent, #f5c85b) 15%, transparent) 0%, transparent 52%),
-    radial-gradient(ellipse at 50% 50%, rgba(16, 16, 15, 0.88) 0%, rgba(8, 8, 7, 0.95) 100%);
+    radial-gradient(circle at 50% 52%, color-mix(in srgb, var(--rh-accent, #f5c85b) 14%, rgba(16, 16, 15, 0.88)) 0%, rgba(12, 12, 11, 0.76) 38%, rgba(12, 12, 11, 0.46) 72%, rgba(12, 12, 11, 0.28) 100%);
 }
 @supports not (color: color-mix(in srgb, red, blue)) {
-  .rh-lens-bg { background: rgba(244, 242, 236, 0.95); }
-  :root[data-theme="dark"] .rh-lens-bg { background: rgba(11, 11, 10, 0.95); }
+  .rh-lens-bg { background: rgba(244, 242, 236, 0.82); }
+  :root[data-theme="dark"] .rh-lens-bg { background: rgba(11, 11, 10, 0.82); }
 }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .rh-lens-bg {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
-    background: rgba(244, 242, 236, 0.97);
+    background: rgba(244, 242, 236, 0.88);
   }
   :root[data-theme="dark"] .rh-lens-bg {
-    background: rgba(11, 11, 10, 0.97);
+    background: rgba(11, 11, 10, 0.88);
   }
 }
 @media (prefers-reduced-transparency: reduce) {
@@ -380,7 +319,7 @@ html.rh-lens-open body {
 .rh-lens.is-open .rh-lens-bg { opacity: 1; }
 .rh-lens.is-closing .rh-lens-bg {
   opacity: 0;
-  transition-duration: 210ms;
+  transition-duration: 190ms;
 }
 .rh-lens-dismiss {
   position: absolute;
@@ -400,8 +339,8 @@ html.rh-lens-open body {
   outline: none;
   opacity: 0;
   transform: translate3d(var(--origin-x, 0px), var(--origin-y, 14px), 0) scale(0.88);
-  transition: opacity 300ms cubic-bezier(0.22, 1, 0.36, 1),
-              transform 360ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 280ms cubic-bezier(0.22, 1, 0.36, 1),
+              transform 340ms cubic-bezier(0.22, 1, 0.36, 1);
   will-change: transform, opacity;
   pointer-events: none;
 }
@@ -412,7 +351,7 @@ html.rh-lens-open body {
 .rh-lens.is-closing .rh-lens-float {
   opacity: 0;
   transform: translate3d(var(--origin-x, 0px), var(--origin-y, 10px), 0) scale(0.91);
-  transition-duration: 200ms;
+  transition-duration: 190ms;
 }
 
 .rh-dial-plate {
@@ -426,7 +365,7 @@ html.rh-lens-open body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 20px;
+  gap: 18px;
   user-select: none;
   -webkit-user-select: none;
   pointer-events: none;
@@ -437,13 +376,12 @@ html.rh-lens-open body {
   display: none !important;
 }
 
-/* Staggered soft reveal for readout & footer */
 .rh-hero-readout,
 .rh-float-foot {
   opacity: 0;
   transform: translateY(6px);
-  transition: opacity 280ms cubic-bezier(0.22, 1, 0.36, 1) 60ms,
-              transform 320ms cubic-bezier(0.22, 1, 0.36, 1) 60ms;
+  transition: opacity 260ms cubic-bezier(0.22, 1, 0.36, 1) 50ms,
+              transform 300ms cubic-bezier(0.22, 1, 0.36, 1) 50ms;
 }
 .rh-lens.is-open .rh-hero-readout,
 .rh-lens.is-open .rh-float-foot {
@@ -454,16 +392,15 @@ html.rh-lens-open body {
 .rh-lens.is-closing .rh-float-foot {
   opacity: 0;
   transition-delay: 0ms;
-  transition-duration: 140ms;
+  transition-duration: 130ms;
 }
 
-/* Non-obstructing floating top readout (generous breathing room above dial) */
 .rh-hero-readout {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 5px;
-  min-height: 60px;
+  min-height: 58px;
   text-align: center;
   pointer-events: auto;
 }
@@ -473,16 +410,15 @@ html.rh-lens-open body {
   justify-content: center;
   gap: 9px;
 }
-.rh-hero-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--rh-accent, var(--ink));
-  box-shadow: 0 0 12px color-mix(in srgb, var(--rh-accent, var(--ink)) 48%, transparent);
-  transition: background-color 220ms var(--ez), transform 220ms var(--ez);
+.rh-hero-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  transition: transform 220ms var(--ez);
 }
-.rh-dial-plate.is-scrubbing .rh-hero-dot {
-  transform: scale(1.25);
+.rh-dial-plate.is-scrubbing .rh-hero-ico {
+  transform: scale(1.16);
 }
 .rh-hero-title {
   font-size: 28px;
@@ -525,7 +461,6 @@ html.rh-lens-open body {
 .rh-reset-pill:active { transform: scale(0.94); }
 .rh-reset-pill:focus-visible { outline: 2px solid var(--chrome); outline-offset: 2px; }
 
-/* Pure Floating Dial — NO solid circle background, NO border, NO coaster disc */
 .rh-svg-wrap {
   position: relative;
   width: min(304px, 84vw);
@@ -551,9 +486,7 @@ html.rh-lens-open body {
 .rh-dial-plate.is-scrubbing .rh-wheel--interactive {
   cursor: grabbing;
 }
-.rh-wheel--interactive:focus {
-  outline: none;
-}
+.rh-wheel--interactive:focus { outline: none; }
 .rh-wheel--interactive:focus-visible {
   outline: 2px solid color-mix(in srgb, var(--chrome) 45%, transparent);
   outline-offset: 6px;
@@ -567,16 +500,14 @@ html.rh-lens-open body {
   stroke-opacity: 0.06;
   stroke-width: 1.2;
 }
-:root[data-theme="dark"] .rh-track-base {
-  stroke-opacity: 0.10;
-}
+:root[data-theme="dark"] .rh-track-base { stroke-opacity: 0.10; }
 .rh-compass {
   font-family: var(--sans);
   font-size: 8.5px;
   font-weight: 800;
-  letter-spacing: 0.11em;
+  letter-spacing: 0.08em;
   fill: var(--mute);
-  opacity: 0.58;
+  opacity: 0.62;
   pointer-events: none;
 }
 .rh-sector {
@@ -592,9 +523,7 @@ html.rh-lens-open body {
     filter 260ms var(--ez);
 }
 @media (hover: hover) {
-  .rh-sector:hover {
-    opacity: 0.72;
-  }
+  .rh-sector:hover { opacity: 0.72; }
 }
 .rh-sector.is-active,
 :root[data-theme="dark"] .rh-sector.is-active {
@@ -629,21 +558,11 @@ html.rh-lens-open body {
 .rh-dial-plate.is-scrubbing .rh-season-center {
   transform: scale(1.06);
 }
-.rh-center-desc {
-  font-size: 9.5px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  fill: var(--mute);
-  opacity: 0.78;
-  font-family: var(--sans);
-  pointer-events: none;
-}
 .rh-center-cue {
   font-size: 11.5px;
   font-weight: 700;
   fill: var(--ink);
-  opacity: 0.82;
+  opacity: 0.84;
   font-family: var(--sans);
   font-variant-numeric: tabular-nums;
   pointer-events: none;
@@ -674,7 +593,7 @@ html.rh-lens-open body {
 .rh-knob-core--moon { fill: var(--lun-full-border); }
 :root[data-theme="dark"] .rh-knob-core--moon { fill: var(--lun-full); }
 
-/* Real-Moon Wheel — Medium Poised Sphere + Breathable Hairline Orbit */
+/* Real-Moon Wheel */
 .rh-moon-orbit {
   stroke: var(--ink);
   stroke-opacity: 0.12;
@@ -724,7 +643,6 @@ html.rh-lens-open body {
   pointer-events: none;
 }
 
-/* Cardinal Mini-Moons — 100% Consistent with All Weeks Purnima (gold) & Amavasya (dark) */
 .rh-moon-phase-hit {
   cursor: pointer;
   outline: none;
@@ -746,9 +664,7 @@ html.rh-lens-open body {
   stroke: var(--lun-new-border);
   stroke-width: 1.25;
 }
-.rh-mini-moon-lit {
-  fill: var(--lun-full);
-}
+.rh-mini-moon-lit { fill: var(--lun-full); }
 .rh-mini-moon-full-ring {
   fill: var(--lun-full);
   stroke: var(--lun-full-border);
@@ -762,39 +678,14 @@ html.rh-lens-open body {
   filter: drop-shadow(0 0 6px var(--lun-full-glow));
 }
 
-/* Minimal Quiet Footer Below Wheel */
 .rh-float-foot {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  min-height: 36px;
+  min-height: 28px;
   pointer-events: auto;
 }
-.rh-season-dots {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 6px 12px;
-}
-.rh-s-dot {
-  width: 9px;
-  height: 9px;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  background: var(--dot-c, var(--chrome));
-  opacity: 0.34;
-  cursor: pointer;
-  transition: width 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms var(--ez), transform 160ms var(--ez);
-}
-.rh-s-dot.is-active {
-  width: 28px;
-  opacity: 1;
-}
-.rh-s-dot:active { transform: scale(0.92); }
-.rh-s-dot:focus-visible { outline: 2px solid var(--chrome); outline-offset: 2px; }
-
 .rh-quiet-foot {
   font-size: 13px;
   font-weight: 700;
@@ -812,11 +703,10 @@ html.rh-lens-open body {
   .rh-season-center,
   .rh-moon-sphere-group,
   .rh-moon-phase-hit,
-  .rh-s-dot,
   .rh-today-anchor,
   .rh-knob-halo,
   .rh-hero-title,
-  .rh-hero-dot,
+  .rh-hero-ico,
   .rt-tile[data-rt] {
     transition: none;
     transform: none;
