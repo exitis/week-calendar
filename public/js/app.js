@@ -688,6 +688,7 @@
   function rhythmDetailOpts(anchorMs, seasonName, seasonSub, moonMain, moonSub, moonIllum, moonEl, weekNum, totalWeeks, year, seasonKey) {
     return {
       anchorMs: anchorMs,
+      weekStartMs: weekStartMs(year, weekNum),
       seasonName: seasonName,
       seasonKey: seasonKey || icons.seasonKey(seasonName),
       seasonCaption: seasonName + ' — ' + seasonSub,
@@ -859,6 +860,9 @@
 
   function switchTab(targetIndex) {
     closePeek();
+    if (targetIndex === 0 && WC.rhythmDetail && WC.rhythmDetail.isOpen && WC.rhythmDetail.isOpen()) {
+      WC.rhythmDetail.closeActive();
+    }
     cancelAnimationFrame(pagerFrame);
     if (targetIndex !== activeTab) gestures.haptic();
     activeTab = targetIndex;
@@ -2064,7 +2068,7 @@
       ok: function (e) {
         var vw = window.innerWidth || document.documentElement.clientWidth || 0;
         if (e.pointerType === 'touch' && vw > 0 && (e.clientX < 24 || e.clientX > vw - 24)) return false;
-        return !e.target.closest('#st') && !(e.pointerType === 'mouse' && e.target.closest('textarea, [contenteditable="true"], .note-card'));
+        return !e.target.closest('#st, .rh-wheel--interactive') && !(e.pointerType === 'mouse' && e.target.closest('textarea, [contenteditable="true"], .note-card'));
       },
       dir: function (dx, dy) { return Math.abs(dy) * 1.18 > Math.abs(dx) ? '' : 'x'; },
       go: function () {
