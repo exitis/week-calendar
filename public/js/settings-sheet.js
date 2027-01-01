@@ -204,6 +204,23 @@
             segHtml('lu', t('lunarRhythm'), [[1, t('on')], [0, t('off')]], S.lunar, 'compact') +
           '</div>' +
           '<div class="set-row">' +
+            '<div class="set-lbl">' + t('monthHighlight') + '<small>' + t('monthHighlightSub') + '</small></div>' +
+            segHtml('mh', t('monthHighlight'), [[0, t('off')], [1, t('on')]], S.monthHighlight, 'compact') +
+          '</div>' +
+          '<div class="set-collapse' + (S.monthHighlight ? '' : ' closed') + '" id="set-mh-wrap" aria-hidden="' + (!S.monthHighlight) + '">' +
+            '<div class="set-collapse-in">' +
+              '<div class="set-row col set-row-sub">' +
+                '<div class="set-lbl">' + t('monthTint') + '<small>' + t('monthTintSub') + '</small></div>' +
+                '<div class="mh-pal-row" id="mp" role="group" aria-label="' + t('monthTint') + '">' +
+                  '<button type="button" data-v="stone" class="mh-pal-btn' + (S.monthPalette === 'stone' ? ' on' : '') + '"><i class="mh-sw mh-sw-stone"></i>' + t('mhStone') + '</button>' +
+                  '<button type="button" data-v="sage" class="mh-pal-btn' + (S.monthPalette === 'sage' ? ' on' : '') + '"><i class="mh-sw mh-sw-sage"></i>' + t('mhSage') + '</button>' +
+                  '<button type="button" data-v="sky" class="mh-pal-btn' + (S.monthPalette === 'sky' ? ' on' : '') + '"><i class="mh-sw mh-sw-sky"></i>' + t('mhSky') + '</button>' +
+                  '<button type="button" data-v="season" class="mh-pal-btn' + (S.monthPalette === 'season' ? ' on' : '') + '"><i class="mh-sw mh-sw-season"></i>' + t('mhSeason') + '</button>' +
+                '</div>' +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="set-row">' +
             '<div class="set-lbl">' + t('numbering') + '<small id="set-mode-hint"></small></div>' +
             segHtml('m', t('weekNumberingAria'), [['jan1', t('modeJan1')], ['iso', t('modeIso')]], S.mode, 'compact') +
           '</div>' +
@@ -293,7 +310,7 @@
         /* Card 5: App Guide */
         '<div class="set-card">' +
           '<div class="set-row">' +
-            '<div class="set-lbl">' + t('appGuide') + '<small>' + t('appGuideSub') + '</small></div>' +
+            '<div class="set-lbl">' + t('appGuide') + '</div>' +
             '<button class="act-btn" id="set-guide">' + t('showGuide') + '</button>' +
           '</div>' +
         '</div>';
@@ -335,6 +352,8 @@
       syncSeg('nm', S.numerals);
       syncSeg('tm', S.terms);
       syncSeg('lu', S.lunar);
+      syncSeg('mh', S.monthHighlight);
+      syncSeg('mp', S.monthPalette);
       syncSeg('m', S.mode);
       syncSeg('s', S.start);
 
@@ -355,6 +374,14 @@
       var modeHintEl = body.querySelector('#set-mode-hint');
       if (modeHintEl) {
         modeHintEl.textContent = S.mode === 'iso' ? t('modeIsoHint') : t('modeJan1Hint');
+      }
+
+      var mhWrap = body.querySelector('#set-mh-wrap');
+      if (mhWrap) {
+        var hideMh = !S.monthHighlight;
+        mhWrap.classList.toggle('closed', hideMh);
+        mhWrap.setAttribute('aria-hidden', String(hideMh));
+        mhWrap.inert = hideMh;
       }
 
       var startWrap = body.querySelector('#set-start-wrap');
@@ -618,6 +645,14 @@
           if (S.lunar === +val) return;
           S.lunar = +val;
           changedAppearance = false;
+        } else if (groupId === 'mh') {
+          if (S.monthHighlight === +val) return;
+          S.monthHighlight = +val;
+          changedAppearance = true;
+        } else if (groupId === 'mp') {
+          if (S.monthPalette === val) return;
+          S.monthPalette = val;
+          changedAppearance = true;
         } else if (groupId === 'lg') {
           if (S.lang === val) return;
           S.lang = val;
