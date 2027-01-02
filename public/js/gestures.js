@@ -86,12 +86,15 @@
       return true;
     }
 
-    el.addEventListener('pointerdown', function (e) {
+    el.addEventListener('pointerdown', function () {
       suppressClick = false;
       if (suppressTimer) {
         clearTimeout(suppressTimer);
         suppressTimer = 0;
       }
+    }, true);
+
+    el.addEventListener('pointerdown', function (e) {
       if (!e.isPrimary || (e.pointerType === 'mouse' && e.button) || (cfg.ok && !cfg.ok(e))) {
         return;
       }
@@ -115,7 +118,7 @@
       var dx = e.clientX - active.x;
       var dy = e.clientY - active.y;
       if (!active.mode) {
-        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+        if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
         if (!start(e, dx, dy)) return;
       }
       active.dx = dx;
@@ -134,7 +137,7 @@
       suppressTimer = setTimeout(function () {
         suppressClick = false;
         suppressTimer = 0;
-      }, 280);
+      }, 110);
       var pts = gesture.points;
       var last = pts.length - 1;
       var dt = last > 0 ? Math.max(1, pts[last][0] - pts[0][0]) : 1;

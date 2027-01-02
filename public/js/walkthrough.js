@@ -1,68 +1,16 @@
 /*
- Calm, minimal, replayable 4-step walkthrough for Week Calendar.
- - Auto-shows once for brand-new users (zero existing notes/ratings & guideDone === 0)
- - Replayable anytime from Settings -> App Guide -> Show walkthrough
- - Supports swipe navigation (with 24px Android edge deadzone), circular Tab trap,
-   Escape / Android Back dismissal, and prefers-reduced-motion.
+ Visual, Live-UI 4-Step Spotlight Tour for Week Calendar.
+ Strictly 4 steps highlighting real on-screen UI:
+   1. All weeks calendar grid (#p0 .cal)
+   2. Bottom timeline scrubber (#p0 .strip-track) with animated left-right slide demo
+   3. Current week view (#p1 .wk-hero) — switches live to Current Week tab
+   4. Live Season & Moon dial — opens the actual inline Season view inside #p1 and spotlights the wheel
 */
 (function (root) {
   'use strict';
 
   var WC = root.WC = root.WC || {};
   var FOCUSABLE_SEL = 'button:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
-  var STEPS = [
-    {
-      title: 'Your year in seasons',
-      desc: 'Every week is coloured by seasonal rhythm. Solid badges mark lived weeks; soft tints mark upcoming ones. Dots show Purnima (full moon) and Amavasya (new moon).',
-      visual:
-        '<div class="wt-visual-row">' +
-          '<span class="wt-wk-demo lived" aria-hidden="true">18</span>' +
-          '<span class="wt-pill">Lived</span>' +
-          '<span class="wt-wk-demo future" aria-hidden="true">34</span>' +
-          '<span class="wt-pill">Upcoming</span>' +
-        '</div>' +
-        '<div class="wt-visual-row">' +
-          '<span class="wt-pill"><i class="lun-dot full inline" aria-hidden="true"></i>Purnima</span>' +
-          '<span class="wt-pill"><i class="lun-dot new inline" aria-hidden="true"></i>Amavasya</span>' +
-        '</div>'
-    },
-    {
-      title: 'Glide through the year',
-      desc: 'Drag horizontally across the colour ribbon at the bottom to preview any week, month, and season — and jump there smoothly.',
-      visual:
-        '<div class="wt-ribbon" aria-hidden="true">' +
-          '<i style="background:#3d6b99"></i>' +
-          '<i style="background:#2f8572"></i>' +
-          '<i style="background:#b86b35"></i>' +
-          '<i class="cur" style="background:#1f6e7a"></i>' +
-          '<i class="fut" style="background:#2f7fa3"></i>' +
-          '<i class="fut" style="background:#5c588e"></i>' +
-        '</div>' +
-        '<div class="wt-pill">W1 – W52 season ribbon</div>'
-    },
-    {
-      title: 'Press & hold to peek',
-      desc: 'Long-press any week row to pop open a quick peek showing its date range, season, moon milestone, note preview, and instant rating.',
-      visual:
-        '<div class="wt-pill">Hold any row · ~0.4s</div>' +
-        '<div class="wt-rate-demo" aria-hidden="true">' +
-          '<span class="r1">Rough</span>' +
-          '<span class="r2">Okay</span>' +
-          '<span class="r3">Strong</span>' +
-        '</div>'
-    },
-    {
-      title: 'Write, rate & swipe',
-      desc: 'Tap any week to open its detail sheet, capture rich focus notes (auto-saved privately on this device), swipe left/right between weeks, or pull down to close.',
-      visual:
-        '<div class="wt-visual-row">' +
-          '<span class="wt-pill"><b>B</b> <i>I</i> <s>S</s> · Lists</span>' +
-          '<span class="wt-pill">100% offline</span>' +
-        '</div>' +
-        '<div class="wt-pill">Replay anytime in Settings → App Guide</div>'
-    }
-  ];
 
   var activeClose = null;
 
@@ -74,72 +22,233 @@
     return false;
   }
 
+  function scrubDemoMarkup() {
+    return (
+      '<div class="wt-scrub-demo" aria-hidden="true">' +
+        '<div class="wt-sd-bars">' +
+          '<i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>' +
+        '</div>' +
+        '<span class="wt-sd-thumb"></span>' +
+      '</div>'
+    );
+  }
+
+  function wheelDemoMarkup(label) {
+    return (
+      '<div class="wt-wheel-demo" aria-hidden="true">' +
+        '<span class="wt-wd-orb"></span>' +
+        '<span>' + label + '</span>' +
+      '</div>'
+    );
+  }
+
   function open(ctx) {
     if (activeClose) return;
     var store = WC.state;
     var gestures = WC.gestures;
-    var M = WC.motion || { EASE: 'cubic-bezier(.2,0,0,1)', DUR_FAST: 180, DUR_MED: 300 };
+    var i18n = WC.i18n;
+    var t = i18n.t;
+    var num = i18n.num;
+    var M = WC.motion || { EASE: 'cubic-bezier(.22,1,.36,1)', DUR_FAST: 180, DUR_MED: 280 };
+
+    var STEPS = [
+      {
+        tab: 0,
+        openSeason: false,
+        sel: '#p0 .cal',
+        pad: 6,
+        radius: 20,
+        prefer: 'bottom',
+        title: t('wt1Title'),
+        desc: t('wt1Desc'),
+        extraHtml: ''
+      },
+      {
+        tab: 0,
+        openSeason: false,
+        sel: '#p0 .strip-track',
+        pad: 8,
+        radius: 14,
+        prefer: 'top',
+        title: t('wt2Title'),
+        desc: t('wt2Desc'),
+        extraHtml: scrubDemoMarkup()
+      },
+      {
+        tab: 1,
+        openSeason: false,
+        sel: '#p1 .wk-hero',
+        pad: 6,
+        radius: 20,
+        prefer: 'bottom',
+        title: t('wt3Title'),
+        desc: t('wt3Desc'),
+        extraHtml: ''
+      },
+      {
+        tab: 1,
+        openSeason: true,
+        sel: '#p1 .rh-drawer-card',
+        pad: 6,
+        radius: 18,
+        prefer: 'bottom',
+        title: t('wt4Title'),
+        desc: t('wt4Desc'),
+        extraHtml: wheelDemoMarkup(t('wtTapHint'))
+      }
+    ];
+
     var idx = 0;
     var closed = false;
     var prevFocus = document.activeElement;
-    var appEl = ctx && ctx.appEl ? ctx.appEl : document.getElementById('app');
+    var posTimer = 0;
+    var posTimer2 = 0;
 
     var ov = document.createElement('div');
-    ov.className = 'wt-ov';
+    ov.className = 'wt-tour';
+    ov.setAttribute('role', 'dialog');
+    ov.setAttribute('aria-modal', 'true');
+    ov.setAttribute('aria-labelledby', 'wt-title');
+    ov.setAttribute('aria-describedby', 'wt-desc');
     ov.innerHTML =
-      '<div class="wt-card" role="dialog" aria-modal="true" aria-labelledby="wt-title" tabindex="-1">' +
-        '<div class="wt-top">' +
-          '<span class="wt-step-lbl" id="wt-step"></span>' +
-          '<button type="button" class="wt-skip" id="wt-skip">Skip</button>' +
+      '<div class="wt-spot" id="wt-spot" aria-hidden="true"></div>' +
+      '<div class="wt-pop" id="wt-pop" tabindex="-1">' +
+        '<div class="wt-pop-head">' +
+          '<div class="wt-head-left">' +
+            '<div class="wt-dots" id="wt-dots" role="group" aria-label="' + t('wtProgAria') + '">' +
+              STEPS.map(function () { return '<i role="presentation"></i>'; }).join('') +
+            '</div>' +
+            '<span class="wt-step-tag" id="wt-step-tag"></span>' +
+          '</div>' +
+          '<button type="button" class="wt-skip" id="wt-skip" aria-label="' + t('wtSkipAria') + '">' + t('wtSkip') + '</button>' +
         '</div>' +
-        '<div class="wt-stage" id="wt-stage"></div>' +
-        '<div class="wt-copy">' +
-          '<h3 class="wt-title" id="wt-title"></h3>' +
-          '<p class="wt-desc" id="wt-desc"></p>' +
-        '</div>' +
-        '<div class="wt-dots" id="wt-dots" aria-hidden="true">' +
-          STEPS.map(function () { return '<i></i>'; }).join('') +
-        '</div>' +
+        '<div class="wt-extra" id="wt-extra" hidden></div>' +
+        '<h3 class="wt-title" id="wt-title"></h3>' +
+        '<p class="wt-desc" id="wt-desc"></p>' +
         '<div class="wt-foot">' +
-          '<button type="button" class="wt-btn" id="wt-prev">Back</button>' +
-          '<button type="button" class="wt-btn primary" id="wt-next">Next</button>' +
+          '<button type="button" class="wt-btn" id="wt-prev" aria-label="' + t('wtBack') + '">' + t('wtBack') + '</button>' +
+          '<button type="button" class="wt-btn primary" id="wt-next">' + t('wtNext') + '</button>' +
         '</div>' +
       '</div>';
 
-    var cardEl = ov.querySelector('.wt-card');
-    var stepEl = ov.querySelector('#wt-step');
-    var stageEl = ov.querySelector('#wt-stage');
+    var spotEl = ov.querySelector('#wt-spot');
+    var popEl = ov.querySelector('#wt-pop');
+    var extraEl = ov.querySelector('#wt-extra');
     var titleEl = ov.querySelector('#wt-title');
     var descEl = ov.querySelector('#wt-desc');
+    var stepTagEl = ov.querySelector('#wt-step-tag');
     var dots = ov.querySelectorAll('#wt-dots i');
     var prevBtn = ov.querySelector('#wt-prev');
     var nextBtn = ov.querySelector('#wt-next');
     var skipBtn = ov.querySelector('#wt-skip');
 
-    function render(dir) {
+    function positionElements() {
+      if (closed) return;
       var step = STEPS[idx];
-      stepEl.textContent = 'Step ' + (idx + 1) + ' of ' + STEPS.length;
-      stageEl.innerHTML = step.visual;
+      var vw = window.innerWidth || document.documentElement.clientWidth || 390;
+      var vh = window.innerHeight || document.documentElement.clientHeight || 844;
+      var target = document.querySelector(step.sel);
+      var rect = target ? target.getBoundingClientRect() : null;
+
+      if (!rect || rect.width < 10 || rect.height < 10) {
+        rect = { left: 16, top: vh * 0.24, width: vw - 32, height: 180, right: vw - 16, bottom: vh * 0.24 + 180 };
+      }
+
+      var pad = step.pad || 6;
+      var sLeft = Math.max(8, rect.left - pad);
+      var sTop = Math.max(8, rect.top - pad);
+      var sWidth = Math.min(vw - sLeft - 8, rect.width + pad * 2);
+      var sHeight = Math.min(vh - sTop - 8, rect.height + pad * 2);
+      if (step.sel === '#p0 .cal' && sHeight > vh * 0.46) {
+        sHeight = Math.round(vh * 0.44);
+      }
+
+      spotEl.style.left = sLeft.toFixed(1) + 'px';
+      spotEl.style.top = sTop.toFixed(1) + 'px';
+      spotEl.style.width = sWidth.toFixed(1) + 'px';
+      spotEl.style.height = sHeight.toFixed(1) + 'px';
+      spotEl.style.borderRadius = (step.radius || 16) + 'px';
+
+      var popW = Math.min(344, vw - 24);
+      popEl.style.width = popW + 'px';
+      popEl.style.left = ((vw - popW) / 2).toFixed(1) + 'px';
+
+      var popH = popEl.offsetHeight || 168;
+      var gap = 14;
+      var spaceBelow = vh - (sTop + sHeight) - 16;
+      var spaceAbove = sTop - 16;
+      var topY;
+
+      if (step.prefer === 'top' && spaceAbove >= popH + gap) {
+        topY = sTop - popH - gap;
+      } else if (step.prefer === 'bottom' && spaceBelow >= popH + gap) {
+        topY = sTop + sHeight + gap;
+      } else if (spaceBelow >= spaceAbove) {
+        topY = Math.min(vh - popH - 14, sTop + sHeight + gap);
+      } else {
+        topY = Math.max(14, sTop - popH - gap);
+      }
+      topY = Math.max(14, Math.min(vh - popH - 14, topY));
+      popEl.style.top = topY.toFixed(1) + 'px';
+    }
+
+    function ensureSeasonOpen() {
+      if (WC.rhythmDetail && WC.rhythmDetail.isOpen && WC.rhythmDetail.isOpen()) return;
+      var seaTile = document.querySelector('#p1 .rt-tile[data-rt="season"]');
+      if (seaTile && WC.rhythmDetail && WC.rhythmDetail.openLens) {
+        WC.rhythmDetail.openLens('season', seaTile._rhOpts || {}, seaTile);
+      }
+    }
+
+    function renderStep(dir) {
+      var step = STEPS[idx];
+      if (typeof WC.switchTab === 'function') {
+        WC.switchTab(step.tab, true);
+      }
+
+      if (step.openSeason) {
+        ensureSeasonOpen();
+      } else if (WC.rhythmDetail && WC.rhythmDetail.isOpen && WC.rhythmDetail.isOpen()) {
+        WC.rhythmDetail.closeActive(true);
+      }
+
       titleEl.textContent = step.title;
       descEl.textContent = step.desc;
+      stepTagEl.textContent = num(idx + 1) + ' / ' + num(STEPS.length);
+      if (step.extraHtml) {
+        extraEl.innerHTML = step.extraHtml;
+        extraEl.hidden = false;
+      } else {
+        extraEl.innerHTML = '';
+        extraEl.hidden = true;
+      }
+
       for (var i = 0; i < dots.length; i++) {
         dots[i].classList.toggle('on', i === idx);
+        if (i === idx) dots[i].setAttribute('aria-current', 'step');
+        else dots[i].removeAttribute('aria-current');
       }
+
+      prevBtn.hidden = idx === 0;
       prevBtn.disabled = idx === 0;
-      nextBtn.textContent = idx === STEPS.length - 1 ? 'Get started' : 'Next';
-      skipBtn.hidden = idx === STEPS.length - 1;
+      var isLast = idx === STEPS.length - 1;
+      nextBtn.textContent = isLast ? t('wtStart') : t('wtNext');
+      skipBtn.hidden = isLast;
+
+      clearTimeout(posTimer);
+      clearTimeout(posTimer2);
+      requestAnimationFrame(function () {
+        positionElements();
+        posTimer = setTimeout(positionElements, 140);
+        posTimer2 = setTimeout(positionElements, 320);
+      });
 
       if (dir && !gestures.prefersReducedMotion()) {
-        [stageEl, titleEl, descEl].forEach(function (el) {
-          el.getAnimations().forEach(function (a) { a.cancel(); });
-          el.animate(
-            [
-              { opacity: 0.35, transform: 'translateX(' + (dir * 14) + 'px)' },
-              { opacity: 1, transform: 'none' }
-            ],
-            { duration: M.DUR_MED, easing: M.EASE }
-          );
-        });
+        popEl.getAnimations().forEach(function (a) { a.cancel(); });
+        popEl.animate(
+          [{ opacity: 0.72, transform: 'translateY(' + (dir * 6) + 'px)' }, { opacity: 1, transform: 'none' }],
+          { duration: 200, easing: M.EASE }
+        );
       }
     }
 
@@ -149,18 +258,26 @@
       var dir = clamped > idx ? 1 : -1;
       idx = clamped;
       if (gestures && gestures.haptic) gestures.haptic();
-      render(dir);
+      renderStep(dir);
     }
 
-    function close() {
+    function close(stayOnCurrentTab) {
       if (closed) return;
       closed = true;
       activeClose = null;
+      clearTimeout(posTimer);
+      clearTimeout(posTimer2);
       document.removeEventListener('keydown', onKey, true);
-      if (appEl) appEl.inert = false;
+      window.removeEventListener('resize', positionElements);
+      if (WC.rhythmDetail && WC.rhythmDetail.isOpen && WC.rhythmDetail.isOpen()) {
+        WC.rhythmDetail.closeActive();
+      }
       if (store && store.data) {
         store.data.guideDone = 1;
         store.saveNow();
+      }
+      if (!stayOnCurrentTab && typeof WC.switchTab === 'function') {
+        WC.switchTab(0, true);
       }
       if (prevFocus && prevFocus.focus && document.contains(prevFocus)) {
         prevFocus.focus({ preventScroll: true });
@@ -169,20 +286,16 @@
         ov.remove();
         return;
       }
-      ov.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, easing: M.EASE, fill: 'forwards' }).onfinish = function () {
+      ov.animate([{ opacity: 1 }, { opacity: 0 }], { duration: M.DUR_FAST, easing: M.EASE, fill: 'forwards' }).onfinish = function () {
         ov.remove();
       };
-      cardEl.animate(
-        [{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'translateY(10px) scale(.97)' }],
-        { duration: 180, easing: M.EASE, fill: 'forwards' }
-      );
     }
 
     function onKey(e) {
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
-        close();
+        close(false);
       } else if (e.key === 'ArrowRight') {
         e.preventDefault();
         if (idx < STEPS.length - 1) go(idx + 1);
@@ -190,11 +303,11 @@
         e.preventDefault();
         if (idx > 0) go(idx - 1);
       } else if (e.key === 'Tab') {
-        var list = cardEl.querySelectorAll(FOCUSABLE_SEL);
+        var list = popEl.querySelectorAll(FOCUSABLE_SEL);
         if (!list.length) return;
         var first = list[0];
         var last = list[list.length - 1];
-        if (e.shiftKey && (document.activeElement === first || document.activeElement === cardEl)) {
+        if (e.shiftKey && (document.activeElement === first || document.activeElement === popEl)) {
           e.preventDefault();
           last.focus();
         } else if (!e.shiftKey && document.activeElement === last) {
@@ -205,53 +318,26 @@
     }
 
     ov.addEventListener('click', function (e) {
-      if (e.target === ov) return close();
       var btn = e.target.closest('button');
       if (!btn || btn.disabled) return;
-      if (btn.id === 'wt-skip') return close();
+      if (btn.id === 'wt-skip') return close(false);
       if (btn.id === 'wt-prev') return go(idx - 1);
       if (btn.id === 'wt-next') {
-        if (idx === STEPS.length - 1) return close();
+        if (idx === STEPS.length - 1) return close(true);
         return go(idx + 1);
       }
     });
 
-    /* Horizontal swipe between steps (excluding Android 24px edge zone) */
-    if (gestures && gestures.pan) {
-      gestures.pan(cardEl, {
-        ok: function (e) {
-          var vw = window.innerWidth || document.documentElement.clientWidth || 0;
-          if (e.pointerType === 'touch' && vw > 0 && (e.clientX < 24 || e.clientX > vw - 24)) return false;
-          return true;
-        },
-        dir: function (dx, dy) { return Math.abs(dx) > Math.abs(dy) ? 'x' : ''; },
-        mv: function () {},
-        up: function (d, cancelled) {
-          if (cancelled) return;
-          if (d.dx < -48 || (d.vx < -0.35 && d.dx < -16)) {
-            if (idx < STEPS.length - 1) go(idx + 1);
-          } else if (d.dx > 48 || (d.vx > 0.35 && d.dx > 16)) {
-            if (idx > 0) go(idx - 1);
-          }
-        }
-      });
-    }
-
-    activeClose = close;
+    activeClose = function () { close(false); };
     document.addEventListener('keydown', onKey, true);
+    window.addEventListener('resize', positionElements);
     document.body.appendChild(ov);
-    if (appEl) appEl.inert = true;
-    render(0);
+    renderStep(0);
 
     if (!gestures.prefersReducedMotion()) {
       ov.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: M.EASE });
-      cardEl.animate(
-        [{ opacity: 0, transform: 'translateY(14px) scale(.96)' }, { opacity: 1, transform: 'translateY(0) scale(1)' }],
-        { duration: 260, easing: M.EASE }
-      );
     }
-
-    cardEl.focus({ preventScroll: true });
+    popEl.focus({ preventScroll: true });
   }
 
   function maybeAutoShow(ctx) {
@@ -261,15 +347,16 @@
     if (store.hasExistingData && store.hasExistingData()) return;
     setTimeout(function () {
       if (activeClose) return;
+      if (store && store.data && store.data.guideDone === 1) return;
       if (WC.sheet && WC.sheet.getActiveOverlay()) return;
       open(ctx);
-    }, 450);
+    }, 520);
   }
 
   WC.walkthrough = {
     open: open,
     maybeAutoShow: maybeAutoShow,
     closeActive: closeActive,
-    STEPS_COUNT: STEPS.length
+    STEPS_COUNT: 4
   };
 })(typeof window !== 'undefined' ? window : globalThis);

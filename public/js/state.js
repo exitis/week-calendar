@@ -9,10 +9,14 @@
   var WC = root.WC = root.WC || {};
   var STORAGE_KEY = 'wk2';
   var LEGACY_KEY = 'wk';
-  var SCHEMA_VERSION = 7;
+  var SCHEMA_VERSION = 8;
   var WEEK_KEY_RE = /^(\d{4})-(\d{1,2})$/;
   var VALID_HEMI = ['in', 'n', 's', 'auto'];
   var VALID_THEMES = ['auto', 'dark', 'light'];
+  var VALID_LANGS = ['en', 'hi'];
+  var VALID_NUMERALS = ['devanagari', 'roman'];
+  var VALID_TERMS = ['indian', 'standard'];
+  var VALID_MONTH_PALETTES = ['season', 'stone', 'sage', 'dusk'];
 
   var saveTimer = 0;
   var onSaveError = null;
@@ -21,8 +25,13 @@
     start: 0,
     mode: 'jan1',
     theme: 'auto',
+    lang: 'en',
+    numerals: 'devanagari',
+    terms: 'indian',
     hemi: 'in',
     lunar: 1,
+    monthHighlight: 0,
+    monthPalette: 'stone',
     guideDone: 0,
     notes: {},
     rate: {},
@@ -65,13 +74,22 @@
     return cut;
   }
 
+  function hasMeaningfulNoteText(str) {
+    var plain = String(str || '')
+      .replace(/<[^>]*>/g, ' ')
+      .replace(/&nbsp;|&#160;/gi, ' ')
+      .replace(/\u00a0|\u200b/g, ' ')
+      .trim();
+    return plain.length > 0;
+  }
+
   function sanitizeEntries(rawNotes, rawRate) {
     var notes = {};
     var rate = {};
     if (isPlainObject(rawNotes)) {
       Object.keys(rawNotes).forEach(function (k) {
         var norm = normalizeWeekKey(k);
-        if (norm && typeof rawNotes[k] === 'string' && rawNotes[k].trim()) {
+        if (norm && typeof rawNotes[k] === 'string' && hasMeaningfulNoteText(rawNotes[k])) {
           notes[norm] = truncateHtmlSafe(rawNotes[k], 12000);
         }
       });
@@ -92,8 +110,14 @@
     if (target.mode !== 'iso') target.mode = 'jan1';
     target.start = target.start === 1 || target.start === '1' ? 1 : 0;
     if (VALID_THEMES.indexOf(target.theme) < 0) target.theme = 'auto';
+    if (VALID_LANGS.indexOf(target.lang) < 0) target.lang = 'en';
+    if (VALID_NUMERALS.indexOf(target.numerals) < 0) target.numerals = 'devanagari';
+    if (VALID_TERMS.indexOf(target.terms) < 0) target.terms = 'indian';
     if (VALID_HEMI.indexOf(target.hemi) < 0) target.hemi = 'in';
     target.lunar = target.lunar === 0 || target.lunar === false ? 0 : 1;
+    target.monthHighlight = target.monthHighlight === 1 || target.monthHighlight === true || target.monthHighlight === '1' ? 1 : 0;
+    if (target.monthPalette === 'sky') target.monthPalette = 'dusk';
+    if (VALID_MONTH_PALETTES.indexOf(target.monthPalette) < 0) target.monthPalette = 'stone';
     target.guideDone = target.guideDone === 1 || target.guideDone === true ? 1 : 0;
   }
 
@@ -104,8 +128,13 @@
       if (saved.start !== undefined) state.start = saved.start;
       if (saved.mode !== undefined) state.mode = saved.mode;
       if (saved.theme !== undefined) state.theme = saved.theme;
+      if (saved.lang !== undefined) state.lang = saved.lang;
+      if (saved.numerals !== undefined) state.numerals = saved.numerals;
+      if (saved.terms !== undefined) state.terms = saved.terms;
       if (saved.hemi !== undefined) state.hemi = saved.hemi;
       if (saved.lunar !== undefined) state.lunar = saved.lunar;
+      if (saved.monthHighlight !== undefined) state.monthHighlight = saved.monthHighlight;
+      if (saved.monthPalette !== undefined) state.monthPalette = saved.monthPalette;
       if (saved.guideDone !== undefined) state.guideDone = saved.guideDone;
       if (saved.notes !== undefined) state.notes = saved.notes;
       if (saved.rate !== undefined) state.rate = saved.rate;
@@ -178,7 +207,7 @@
         if (out[nextKey] === undefined) {
           out[nextKey] = map[k];
         } else if (isText) {
-          out[nextKey] += '<br><br>' + map[k];
+          out[nextKey] = truncateHtmlSafe(out[nextKey] + '<br><br>' + map[k], 12000);
         } else {
           out[nextKey] = map[k];
         }
@@ -246,8 +275,13 @@
       type: 'week-calendar-settings',
       v: SCHEMA_VERSION,
       theme: state.theme,
+      lang: state.lang,
+      numerals: state.numerals,
+      terms: state.terms,
       hemi: state.hemi === 'auto' ? 'in' : state.hemi,
       lunar: state.lunar,
+      monthHighlight: state.monthHighlight,
+      monthPalette: state.monthPalette,
       mode: state.mode,
       start: state.start
     }, null, 2);
@@ -264,9 +298,21 @@
     var out = {};
     var count = 0;
     if (VALID_THEMES.indexOf(parsed.theme) >= 0) { out.theme = parsed.theme; count++; }
+    if (VALID_LANGS.indexOf(parsed.lang) >= 0) { out.lang = parsed.lang; count++; }
+    if (VALID_NUMERALS.indexOf(parsed.numerals) >= 0) { out.numerals = parsed.numerals; count++; }
+    if (VALID_TERMS.indexOf(parsed.terms) >= 0) { out.terms = parsed.terms; count++; }
     if (VALID_HEMI.indexOf(parsed.hemi) >= 0) { out.hemi = parsed.hemi === 'auto' ? 'in' : parsed.hemi; count++; }
     if (parsed.lunar !== undefined) {
       out.lunar = (parsed.lunar === 0 || parsed.lunar === false || parsed.lunar === '0') ? 0 : 1;
+      count++;
+    }
+    if (parsed.monthHighlight !== undefined) {
+      out.monthHighlight = (parsed.monthHighlight === 1 || parsed.monthHighlight === true || parsed.monthHighlight === '1') ? 1 : 0;
+      count++;
+    }
+    var rawMp = parsed.monthPalette === 'sky' ? 'dusk' : parsed.monthPalette;
+    if (VALID_MONTH_PALETTES.indexOf(rawMp) >= 0) {
+      out.monthPalette = rawMp;
       count++;
     }
     if (parsed.mode === 'iso' || parsed.mode === 'jan1') { out.mode = parsed.mode; count++; }
@@ -284,12 +330,22 @@
     var oldMode = state.mode;
     var oldStart = state.start;
     var oldTheme = state.theme;
+    var oldLang = state.lang;
+    var oldNum = state.numerals;
+    var oldTerms = state.terms;
     var oldHemi = state.hemi;
     var oldLunar = state.lunar;
+    var oldMH = state.monthHighlight;
+    var oldMP = state.monthPalette;
 
     if (settings.theme !== undefined) state.theme = settings.theme;
+    if (settings.lang !== undefined) state.lang = settings.lang;
+    if (settings.numerals !== undefined) state.numerals = settings.numerals;
+    if (settings.terms !== undefined) state.terms = settings.terms;
     if (settings.hemi !== undefined) state.hemi = settings.hemi;
     if (settings.lunar !== undefined) state.lunar = settings.lunar;
+    if (settings.monthHighlight !== undefined) state.monthHighlight = settings.monthHighlight;
+    if (settings.monthPalette !== undefined) state.monthPalette = settings.monthPalette;
     if (settings.mode !== undefined) state.mode = settings.mode;
     if (settings.start !== undefined) state.start = settings.start;
     normalizeSettings(state);
@@ -300,7 +356,7 @@
 
     return {
       structureChanged: oldMode !== state.mode || oldStart !== state.start,
-      appearanceChanged: oldTheme !== state.theme || oldHemi !== state.hemi || oldLunar !== state.lunar
+      appearanceChanged: oldTheme !== state.theme || oldHemi !== state.hemi || oldLunar !== state.lunar || oldLang !== state.lang || oldNum !== state.numerals || oldTerms !== state.terms || oldMH !== state.monthHighlight || oldMP !== state.monthPalette
     };
   }
 
@@ -315,21 +371,31 @@
     var prevMode = state.mode;
     var prevStart = state.start;
     var prevTheme = state.theme;
+    var prevLang = state.lang;
+    var prevNum = state.numerals;
+    var prevTerms = state.terms;
     var prevHemi = state.hemi;
     var prevLunar = state.lunar;
+    var prevMH = state.monthHighlight;
+    var prevMP = state.monthPalette;
 
     state.notes = cleaned.notes;
     state.rate = cleaned.rate;
     if (next.mode !== undefined) state.mode = next.mode;
     if (next.start !== undefined) state.start = next.start;
     if (next.theme !== undefined) state.theme = next.theme;
+    if (next.lang !== undefined) state.lang = next.lang;
+    if (next.numerals !== undefined) state.numerals = next.numerals;
+    if (next.terms !== undefined) state.terms = next.terms;
     if (next.hemi !== undefined) state.hemi = next.hemi;
     if (next.lunar !== undefined) state.lunar = next.lunar;
+    if (next.monthHighlight !== undefined) state.monthHighlight = next.monthHighlight;
+    if (next.monthPalette !== undefined) state.monthPalette = next.monthPalette;
     normalizeSettings(state);
 
     return {
       structureChanged: prevMode !== state.mode || prevStart !== state.start,
-      appearanceChanged: prevTheme !== state.theme || prevHemi !== state.hemi || prevLunar !== state.lunar
+      appearanceChanged: prevTheme !== state.theme || prevHemi !== state.hemi || prevLunar !== state.lunar || prevLang !== state.lang || prevNum !== state.numerals || prevTerms !== state.terms || prevMH !== state.monthHighlight || prevMP !== state.monthPalette
     };
   }
 

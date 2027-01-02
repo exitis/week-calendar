@@ -1,12 +1,13 @@
 /*
  Ecological Season -> perceptually uniform OKLCH colour engine.
  Supports:
- - India 6 Ritus (IMD-calibrated smooth ecological curve with clean transitions):
-   Shishira (Frost Indigo) -> Vasanta (Tender Leaf Green) -> Grishma (Sun-Baked Terracotta)
-   -> Varsha (Monsoon Rain Teal) -> Sharad (Clear Sky Cerulean) -> Hemanta (Cozy Dusk Plum)
+ - India 6 Ritus (Ayurveda + IMD-calibrated smooth ecological curve):
+   Shishira (Himalayan Frost Indigo) -> Vasanta (Tender Mango-Leaf Green)
+   -> Grishma (Sun-Baked Terracotta / Amaltas Ochre) -> Varsha (Monsoon Rain Teal)
+   -> Sharad (Clear Post-Monsoon Sky Cerulean) -> Hemanta (Cozy Dusk Plum)
  - Temperate 4 Seasons (North / South hemisphere photoperiod curve)
  Chroma (never lightness) is gamut-clamped into sRGB so every solid badge & future text
- passes WCAG 2.2 AA (>= 4.5:1 contrast) across all 365 days in both Light and Dark themes.
+ passes WCAG 2.2 AA (>= 4.5:1 contrast) across all 365/366 days in both Light and Dark themes.
 */
 (function (root) {
   'use strict';
@@ -18,29 +19,30 @@
 
   /*
    India 6-Ritu ecological keyframes aligned to exact RITUS boundaries (DOY / 365):
-   - Shishira: 0.000 - 0.134 (W1-W7)   -> Frost Indigo
-   - Vasanta:  0.134 - 0.260 (W8-W14)  -> Fresh Tender Leaf Green
-   - Grishma:  0.260 - 0.485 (W15-W26) -> Sun-Baked Terracotta / Sienna
-   - Varsha:   0.485 - 0.734 (W27-W39) -> Deep Monsoon Rain Teal (enters via cool cloud-slate, zero muddy olive)
-   - Sharad:   0.734 - 0.871 (W40-W46) -> Clear Post-Monsoon Sky Cerulean
-   - Hemanta:  0.871 - 1.000 (W47-W53) -> Cozy Dusk Plum -> wraps seamlessly to Shishira
+   - Shishira: 0.973 -> 0.134 (Dec 22 – Feb 18) -> Himalayan Frost Indigo
+   - Vasanta:  0.134 -> 0.271 (Feb 19 – Apr 9)  -> Tender Mango-Leaf Spring Green
+   - Grishma:  0.271 -> 0.479 (Apr 10 – Jun 24) -> Amaltas Amber / Sun-Baked Terracotta
+   - Varsha:   0.479 -> 0.726 (Jun 25 – Sep 22) -> Deep Monsoon Rain Teal / Viridian
+   - Sharad:   0.726 -> 0.860 (Sep 23 – Nov 10) -> Clear Post-Monsoon Sky Cerulean
+   - Hemanta:  0.860 -> 0.973 (Nov 11 – Dec 21) -> Cozy Harvest Dusk Plum
   */
   var RITU_STOPS = [
-    { t: 0.000, h: 232, c: 0.110 }, /* Shishira start: Crisp Winter Glacier Blue */
-    { t: 0.115, h: 222, c: 0.102 }, /* Late Shishira: Cool Winter Mist */
-    { t: 0.142, h: 152, c: 0.118 }, /* Vasanta start: New Spring Sprout */
-    { t: 0.240, h: 136, c: 0.124 }, /* Peak Vasanta: Fresh Leaf Green */
-    { t: 0.268, h: 44,  c: 0.118 }, /* Grishma onset: Warm Sun Amber */
-    { t: 0.375, h: 31,  c: 0.132 }, /* Peak Grishma: Sun-Baked Terracotta */
-    { t: 0.468, h: 25,  c: 0.126 }, /* Late Grishma: Peak Summer Heat */
-    { t: 0.488, h: 196, c: 0.094 }, /* Monsoon Cloudbreak: First Rain Slate */
-    { t: 0.545, h: 182, c: 0.116 }, /* Peak Varsha: Deep Monsoon Teal */
+    { t: 0.000, h: 234, c: 0.112 }, /* Shishira mid-winter: Himalayan Frost Indigo */
+    { t: 0.112, h: 224, c: 0.104 }, /* Late Shishira: Cool Winter Mist */
+    { t: 0.142, h: 148, c: 0.118 }, /* Vasanta onset: Fresh Spring Sprout */
+    { t: 0.248, h: 134, c: 0.124 }, /* Peak Vasanta: Tender Mango-Leaf Green */
+    { t: 0.278, h: 46,  c: 0.120 }, /* Grishma onset: Amaltas Warm Ochre */
+    { t: 0.378, h: 32,  c: 0.132 }, /* Peak Grishma: Sun-Baked Terracotta */
+    { t: 0.462, h: 25,  c: 0.126 }, /* Late Grishma: Peak Pre-Monsoon Heat */
+    { t: 0.484, h: 194, c: 0.098 }, /* Varsha onset: First Monsoon Cloudbreak */
+    { t: 0.555, h: 180, c: 0.118 }, /* Peak Varsha: Deep Monsoon Rain Teal */
     { t: 0.705, h: 168, c: 0.118 }, /* Late Varsha: Lush Rain Viridian */
-    { t: 0.745, h: 208, c: 0.115 }, /* Sharad start: Post-Monsoon Sky */
-    { t: 0.845, h: 224, c: 0.118 }, /* Peak Sharad: Clear Autumn Cerulean */
-    { t: 0.885, h: 274, c: 0.106 }, /* Hemanta start: Cozy Pre-Winter Dusk */
-    { t: 0.955, h: 254, c: 0.108 }, /* Late Hemanta: Deep Winter Twilight */
-    { t: 1.000, h: 232, c: 0.110 }  /* Seamless wrap into Shishira */
+    { t: 0.734, h: 210, c: 0.116 }, /* Sharad onset: Post-Monsoon Sky */
+    { t: 0.835, h: 224, c: 0.118 }, /* Peak Sharad: Clear Autumn Cerulean */
+    { t: 0.868, h: 270, c: 0.108 }, /* Hemanta onset: Harvest Dusk Plum */
+    { t: 0.945, h: 254, c: 0.108 }, /* Late Hemanta: Pre-Winter Twilight */
+    { t: 0.975, h: 236, c: 0.112 }, /* Shishira onset (Winter Solstice): Frost Indigo */
+    { t: 1.000, h: 234, c: 0.112 }  /* Seamless wrap into Jan 1 Shishira */
   ];
 
   var cache = Object.create(null);
@@ -146,7 +148,7 @@
   function previewSwatches(isDark, hemiPref) {
     var isIndia = WC.dates.isIndiaModel(hemiPref);
     var sampleDays = isIndia
-      ? [15, 70, 140, 220, 295, 345]
+      ? [15, 70, 140, 220, 295, 335]
       : [100, 190, 280, 10];
     return sampleDays.map(function (d) {
       return weekColor(Date.UTC(2026, 0, 1 + d), isDark, hemiPref).solid;

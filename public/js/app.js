@@ -1,8 +1,9 @@
 /*
  Main application coordinator for Week Calendar.
  Mounts the shell once, tracks visible Month + Season in O(log N) without truncation,
- drives a single jitter-free floating scrubber HUD + Monday-aligned highlight badge,
- and registers the offline Service Worker.
+ drives a smoothstep wave-magnified scrubber HUD + Monday-aligned highlight badge,
+ elastic overscroll on Current Week, custom 3-star ratings, unified Season SVG icons,
+ and full English/Hindi localization.
 */
 (function (root) {
   'use strict';
@@ -13,17 +14,17 @@
   var colors = WC.colors;
   var store = WC.state;
   var gestures = WC.gestures;
+  var i18n = WC.i18n;
+  var icons = WC.icons;
   var S = store.data;
 
   var appEl = document.getElementById('app');
   var toastEl = document.getElementById('toast');
   var darkQuery = matchMedia('(prefers-color-scheme: dark)');
 
-  var RATING_NAMES = ['', 'Rough', 'Okay', 'Strong'];
   var EASE = 'cubic-bezier(.2,0,0,1)';
   var DUR_MED = 300;
-  var DUR_LONG = 400;
-  var DUR_SCRUB = 280;
+  var DUR_LONG = 360;
 
   var todayMs = dates.todayUtcMs();
   var viewYear = null;
@@ -40,9 +41,6 @@
   var scrubIndex = -1;
   var scrubTargetTop = null;
   var scrubCamFrame = 0;
-  var scrubLerp = 0.085;
-  var scrubLastX = 0;
-  var scrubLastT = 0;
   var highlightedIndex = -1;
   var stripRect = null;
   var highlightTimer = 0;
@@ -54,8 +52,23 @@
   var rowMeta = [];
   var rowEls = [];
   var lastMetaKey = '';
+  var lastYrKey = '';
+  var loadedStartYear = null;
+  var loadedEndYear = null;
+  var stripYear = null;
+  var yearStartIdx = {};
+  var highlightedBarIndex = -1;
+  var extendFrame = 0;
 
   var ui = {};
+
+  function t(key, vars) {
+    return i18n ? i18n.t(key, vars) : key;
+  }
+
+  function num(val) {
+    return i18n ? i18n.num(val) : String(val);
+  }
 
   function escapeHtml(str) {
     return String(str).replace(/[&<>"]/g, function (ch) {
@@ -69,7 +82,6 @@
 
   function sanitizeNode(node, out) {
     if (node.nodeType === 3) {
-      /* Replace contenteditable NBSP (\u00A0) with regular space so innerHTML never emits &nbsp; spam */
       var txt = (node.nodeValue || '').replace(/\u00A0/g, ' ');
       if (txt) out.appendChild(document.createTextNode(txt));
       return;
@@ -86,13 +98,10 @@
     }
   }
 
-  /* Idempotent DOM-based HTML sanitizer: zero double-escaping of &amp;/&nbsp;, auto-heals legacy chains */
   function sanitizeNoteHtml(raw) {
     if (!raw) return '';
     var src = String(raw);
-    /* Auto-heal any double-escaped entity chains from older versions (&amp;amp;nbsp; -> &nbsp;) */
     src = src.replace(/&amp;(?:amp;)*(nbsp|amp|lt|gt|quot);/gi, '&$1;');
-    /* Convert literal newlines in legacy plain-text notes only when no HTML tags exist */
     if (src.indexOf('<') === -1 && src.indexOf('\n') !== -1) {
       src = src.replace(/\r?\n/g, '<br>');
     }
@@ -123,7 +132,6 @@
     return textFromCleanHtml(sanitizeNoteHtml(raw));
   }
 
-  /* Trim excess characters from a contenteditable element while preserving b/i/s/ul/ol formatting */
   function truncateElementToPlainLength(rootEl, maxChars) {
     var remaining = maxChars;
     function walk(node) {
@@ -167,8 +175,8 @@
 
   function formatNoteStatus(plain, isSaving) {
     var len = plain.length;
-    var stateTxt = len ? (isSaving ? 'Saving…' : 'Saved') : 'Auto-saves';
-    if (len >= 1000) return len.toLocaleString() + ' / ' + MAX_NOTE_CHARS.toLocaleString() + ' · ' + stateTxt;
+    var stateTxt = len ? (isSaving ? t('saving') : t('saved')) : t('autoSaves');
+    if (len >= 1000) return num(len.toLocaleString()) + ' / ' + num(MAX_NOTE_CHARS.toLocaleString()) + ' · ' + stateTxt;
     return stateTxt;
   }
 
@@ -184,13 +192,13 @@
     var plain = textFromCleanHtml(htmlVal);
     return (
       '<div class="note-card">' +
-        '<div class="note-tb" role="toolbar" aria-label="Note formatting">' +
-          '<button type="button" class="fmt-btn" data-cmd="bold" aria-label="Bold" title="Bold"><b>B</b></button>' +
-          '<button type="button" class="fmt-btn" data-cmd="italic" aria-label="Italic" title="Italic"><i>I</i></button>' +
-          '<button type="button" class="fmt-btn" data-cmd="strikeThrough" aria-label="Strikethrough" title="Strikethrough"><s>S</s></button>' +
-          '<button type="button" class="fmt-btn" data-cmd="insertUnorderedList" aria-label="Bullet list" title="Bullet list">' + ICON_LIST + '</button>' +
-          '<button type="button" class="fmt-btn" data-cmd="insertOrderedList" aria-label="Numbered list" title="Numbered list">' + ICON_OL + '</button>' +
-          '<span class="note-stat' + (plain.length >= 9000 ? ' warn' : '') + '" id="' + id + '-st" aria-live="polite">' + formatNoteStatus(plain, false) + '</span>' +
+        '<div class="note-tb" role="toolbar" aria-label="' + escapeHtml(t('noteFmt')) + '">' +
+          '<button type="button" class="fmt-btn" data-cmd="bold" aria-label="' + escapeHtml(t('bold')) + '" title="' + escapeHtml(t('bold')) + '"><b>B</b></button>' +
+          '<button type="button" class="fmt-btn" data-cmd="italic" aria-label="' + escapeHtml(t('italic')) + '" title="' + escapeHtml(t('italic')) + '"><i>I</i></button>' +
+          '<button type="button" class="fmt-btn" data-cmd="strikeThrough" aria-label="' + escapeHtml(t('strike')) + '" title="' + escapeHtml(t('strike')) + '"><s>S</s></button>' +
+          '<button type="button" class="fmt-btn" data-cmd="insertUnorderedList" aria-label="' + escapeHtml(t('bulletList')) + '" title="' + escapeHtml(t('bulletList')) + '">' + ICON_LIST + '</button>' +
+          '<button type="button" class="fmt-btn" data-cmd="insertOrderedList" aria-label="' + escapeHtml(t('numList')) + '" title="' + escapeHtml(t('numList')) + '">' + ICON_OL + '</button>' +
+          '<span class="note-stat' + (plain.length >= 9000 ? ' warn' : '') + '" id="' + id + '-st" aria-live="polite">' + escapeHtml(formatNoteStatus(plain, false)) + '</span>' +
         '</div>' +
         '<div class="note-ed" id="' + id + '" contenteditable="true" role="textbox" aria-multiline="true" data-ph="' + escapeHtml(placeholder) + '">' + htmlVal + '</div>' +
       '</div>'
@@ -216,7 +224,7 @@
       editorEl.setAttribute('contenteditable', 'false');
       editorEl.setAttribute('tabindex', '0');
       var launchFocus = function (initialCmd) {
-        var title = typeof getTitle === 'function' ? getTitle() : 'Week Notes';
+        var title = typeof getTitle === 'function' ? getTitle() : t('weekNotesFallback');
         openFocusNote({
           editorEl: editorEl,
           statusEl: statusEl,
@@ -310,7 +318,6 @@
       });
     }
 
-    /* Plain-text paste sanitizer + safe 10,000-char limit so giant web pastes never bloat or crash */
     editorEl.addEventListener('paste', function (e) {
       var clip = e.clipboardData || window.clipboardData;
       if (!clip) return;
@@ -320,7 +327,7 @@
       var room = Math.max(0, MAX_NOTE_CHARS - curLen);
       if (raw.length > room) {
         raw = raw.slice(0, room);
-        showToast('Note limit is ' + MAX_NOTE_CHARS.toLocaleString() + ' characters per week.');
+        showToast(t('noteLimitToast', { n: num(MAX_NOTE_CHARS.toLocaleString()) }));
       }
       if (raw) {
         try { document.execCommand('insertText', false, raw); }
@@ -337,7 +344,7 @@
         placeCaretInside(editorEl);
         clean = sanitizeNoteHtml(editorEl.innerHTML);
         plain = textFromCleanHtml(clean);
-        showToast('Note limit is ' + MAX_NOTE_CHARS.toLocaleString() + ' characters per week.');
+        showToast(t('noteLimitToast', { n: num(MAX_NOTE_CHARS.toLocaleString()) }));
       }
       if (!plain) {
         clean = '';
@@ -372,6 +379,7 @@
 
   var activeFocusNote = null;
   var activeFocusNoteClose = null;
+  var activeFocusNoteFlush = null;
   var FOCUS_TRAP_SEL = 'button:not([disabled]), textarea:not([disabled]), [contenteditable="true"], input:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
   function openFocusNote(opts) {
@@ -379,8 +387,8 @@
     var srcEditor = opts.editorEl;
     var srcStatus = opts.statusEl;
     var prevFocus = document.activeElement;
-    var titleText = opts.title || 'Week Notes';
-    var placeholder = srcEditor.getAttribute('data-ph') || 'Write your notes…';
+    var titleText = opts.title || t('weekNotesFallback');
+    var placeholder = srcEditor.getAttribute('data-ph') || t('notePhGeneric');
     var initialHtml = sanitizeNoteHtml(typeof opts.getRawHtml === 'function' ? opts.getRawHtml() : srcEditor.innerHTML);
 
     var ov = document.createElement('div');
@@ -389,7 +397,7 @@
       '<div class="nf-card" role="dialog" aria-modal="true" aria-label="' + escapeHtml(titleText) + '">' +
         '<div class="nf-head">' +
           '<span class="nf-title">' + escapeHtml(titleText) + '</span>' +
-          '<button type="button" class="nf-done" id="nf-done">Done</button>' +
+          '<button type="button" class="nf-done" id="nf-done">' + escapeHtml(t('done')) + '</button>' +
         '</div>' +
         renderRichNoteHtml('nf-ed', placeholder, initialHtml) +
       '</div>';
@@ -440,6 +448,7 @@
       clearTimeout(focusTimer);
       activeFocusNote = null;
       activeFocusNoteClose = null;
+      activeFocusNoteFlush = null;
       document.removeEventListener('keydown', onFocusKey, true);
       if (pendingSyncVal) {
         var pv = pendingSyncVal;
@@ -491,6 +500,13 @@
     }
 
     activeFocusNoteClose = closeFocus;
+    activeFocusNoteFlush = function () {
+      if (pendingSyncVal) {
+        flushSyncBack(pendingSyncVal.clean, pendingSyncVal.plain);
+      } else if (nfEd) {
+        flushSyncBack(nfEd.innerHTML);
+      }
+    };
 
     ov.addEventListener('click', function (e) {
       if (e.target === ov || e.target.closest('#nf-done')) closeFocus();
@@ -526,7 +542,6 @@
     openFocus: openFocusNote
   };
 
-
   function showToast(message, durationMs) {
     if (!toastEl) return;
     clearTimeout(toastTimer);
@@ -557,66 +572,59 @@
     if (!S.lunar || !lunar) return '';
     var info = lunar.dayInfo(ms);
     if (!info.event) return '';
-    var title = info.isFull ? 'Purnima (Full Moon)' : 'Amavasya (New Moon)';
-    return '<i class="lun-dot ' + info.event + '" title="' + title + '" aria-hidden="true"></i>';
+    var title = info.isFull ? i18n.fullMoonName() : i18n.newMoonName();
+    return '<i class="lun-dot ' + info.event + '" title="' + escapeHtml(title) + '" aria-hidden="true"></i>';
   }
 
   function formatWeekAria(w, start, seasonName, rating, hasNote) {
+    var rateStr = rating ? (rating === 1 ? t('ratedStar1') : t('ratedStars', { n: num(rating) })) : '';
     return (
-      'Week ' + w + ', ' +
-      dates.formatShortDate(start) + ' to ' + dates.formatShortDate(start + 6 * dates.DAY_MS) + ', ' +
+      t('weekWord') + ' ' + num(w) + ', ' +
+      dates.formatShortDate(start) + ' – ' + dates.formatShortDate(start + 6 * dates.DAY_MS) + ', ' +
       seasonName +
-      (rating ? ', rated ' + RATING_NAMES[rating] : '') +
-      (hasNote ? ', has notes' : '')
+      (rateStr ? ', ' + rateStr : '') +
+      (hasNote ? ', ' + t('hasNotes') : '')
     );
   }
-
-  var RITU_SUB = {
-    Shishira: 'Winter',
-    Vasanta: 'Spring',
-    Grishma: 'Summer',
-    Varsha: 'Monsoon',
-    Sharad: 'Autumn',
-    Hemanta: 'Pre-winter'
-  };
 
   function moonSvg(kind) {
     if (kind === 'full') {
       return '<svg class="moon-ico full" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/></svg>';
     }
     if (kind === 'new') {
-      return '<svg class="moon-ico new" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/></svg>';
+      return '<svg class="moon-ico new" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/></svg>';
     }
     var flip = kind === 'waning' ? ' transform="scale(-1,1) translate(-24,0)"' : '';
-    return '<svg class="moon-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path' + flip + ' d="M20.5 13.5A8.5 8.5 0 1 1 10.5 3.5a6.8 6.8 0 0 0 10 10z"/></svg>';
+    return '<svg class="moon-ico crescent" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path' + flip + ' d="M20.5 13.5A8.5 8.5 0 1 1 10.5 3.5a6.8 6.8 0 0 0 10 10z"/></svg>';
   }
 
   function renderRhythmTiles(opts) {
     var col = opts.color;
     var seasonName = opts.seasonName;
-    var seaBadge = opts.seasonBadge || RITU_SUB[seasonName] || '';
+    var seasonIconHtml = icons.seasonSvg(opts.seasonKey || seasonName, col, 14);
+    var seaBadge = opts.seasonBadge || '';
     var seaTile =
-      '<div class="rt-tile">' +
+      '<button type="button" class="rt-tile" data-rt="season" aria-label="' + escapeHtml(t('openSeasonWheel', { name: seasonName })) + '">' +
         '<div class="rt-head">' +
-          '<div class="rt-lbl"><i class="rt-dot" style="background:' + col + '"></i><span>Season</span></div>' +
+          '<div class="rt-lbl">' + seasonIconHtml + '<span>' + escapeHtml(t('season')) + '</span></div>' +
           (seaBadge ? '<span class="rt-badge">' + escapeHtml(seaBadge) + '</span>' : '') +
         '</div>' +
         '<div class="rt-val">' + escapeHtml(seasonName) + '</div>' +
         '<div class="rt-sub">' + escapeHtml(opts.seasonSub) + '</div>' +
-      '</div>';
+      '</button>';
 
     var moonTile = '';
     if (S.lunar && lunar && opts.moonMain) {
       var mBadge = opts.moonBadge || '';
       moonTile =
-        '<div class="rt-tile">' +
+        '<button type="button" class="rt-tile" data-rt="moon" aria-label="' + escapeHtml(t('openMoonWheel', { name: opts.moonMain })) + '">' +
           '<div class="rt-head">' +
-            '<div class="rt-lbl">' + moonSvg(opts.moonKind) + '<span>Moon</span></div>' +
+            '<div class="rt-lbl">' + moonSvg(opts.moonKind) + '<span>' + escapeHtml(t('moon')) + '</span></div>' +
             (mBadge ? '<span class="rt-badge rt-tithi">' + escapeHtml(mBadge) + '</span>' : '') +
           '</div>' +
           '<div class="rt-val">' + escapeHtml(opts.moonMain) + '</div>' +
           '<div class="rt-sub">' + escapeHtml(opts.moonSub) + '</div>' +
-        '</div>';
+        '</button>';
     }
     return '<div class="wk-rhythm-grid' + (moonTile ? '' : ' single') + '">' + seaTile + moonTile + '</div>';
   }
@@ -630,25 +638,78 @@
       html +=
         '<div class="d ' + cls + '">' +
         lunarDotHtml(ms) +
-        dates.weekdayShort(ms) + '<i>' + dates.dayOfMonth(ms) + '</i></div>';
+        dates.weekdayShort(ms) + '<i>' + num(dates.dayOfMonth(ms)) + '</i></div>';
     }
     return html;
   }
 
-  /* ---------- Theme & Unified State Transitions ---------- */
+  /* ---------- Theme, Locale & Unified State Transitions ---------- */
   function applyTheme() {
     isDark = S.theme === 'auto' ? darkQuery.matches : S.theme === 'dark';
     document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
     var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.content = isDark ? '#0c0c0b' : '#f4f2ec';
+    if (meta) {
+      var bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+      if (bg) meta.content = bg;
+    }
     if (window.AndroidBridge && typeof window.AndroidBridge.setTheme === 'function') {
       try { window.AndroidBridge.setTheme(isDark); } catch (e) {}
     }
   }
 
-  /* Android hardware/gesture back priority handler (returns true if consumed) */
+  function applyLocale() {
+    document.documentElement.lang = S.lang === 'hi' ? 'hi' : 'en';
+    document.title = t('brand');
+    var brandEl = appEl.querySelector('.brand');
+    if (brandEl) brandEl.textContent = t('brand');
+    var setBtn = appEl.querySelector('[data-a="set"]');
+    if (setBtn) setBtn.setAttribute('aria-label', t('settings'));
+    if (ui.t0) ui.t0.textContent = t('tabAll');
+    if (ui.t1) ui.t1.textContent = t('tabCur');
+    if (ui.pyBtn) ui.pyBtn.setAttribute('aria-label', t('prevYear'));
+    if (ui.nyBtn) ui.nyBtn.setAttribute('aria-label', t('nextYear'));
+    if (ui.todayBtn) ui.todayBtn.textContent = t('thisWeek');
+    if (ui.peekCard) ui.peekCard.setAttribute('aria-label', t('weekQuickPeek'));
+    if (ui.calLeg) {
+      ui.calLeg.innerHTML =
+        '<span><i class="full"></i>' + escapeHtml(i18n.fullMoonName()) + '</span>' +
+        '<span><i class="new"></i>' + escapeHtml(i18n.newMoonName()) + '</span>';
+    }
+    var scaleEl = appEl.querySelector('.strip-scale');
+    if (scaleEl) {
+      var lbls = i18n.stripScaleLabels();
+      scaleEl.innerHTML = lbls.map(function (l) { return '<span>' + escapeHtml(l) + '</span>'; }).join('');
+    }
+  }
+
+  function rhythmDetailOpts(anchorMs, seasonName, seasonSub, moonMain, moonSub, moonIllum, moonEl, weekNum, totalWeeks, year, seasonKey) {
+    return {
+      anchorMs: anchorMs,
+      weekStartMs: weekStartMs(year, weekNum),
+      seasonName: seasonName,
+      seasonKey: seasonKey || icons.seasonKey(seasonName),
+      seasonCaption: seasonName + ' — ' + seasonSub,
+      moonCaption: (moonMain || t('lunarRhythmTitle')) + (moonSub ? ' — ' + moonSub : ''),
+      moonIllum: moonIllum,
+      moonEl: moonEl,
+      weekNum: weekNum,
+      totalWeeks: totalWeeks,
+      year: year,
+      mode: S.mode,
+      start: S.start,
+      moonPrimary: moonMain,
+      hemi: S.hemi,
+      isDark: isDark,
+      lunarOn: !!(S.lunar && lunar),
+      escapeHtml: escapeHtml
+    };
+  }
+
   WC.handleBack = function () {
     if (WC.walkthrough && WC.walkthrough.closeActive()) {
+      return true;
+    }
+    if (WC.rhythmDetail && WC.rhythmDetail.closeActive()) {
       return true;
     }
     if (activeFocusNoteClose) {
@@ -671,12 +732,20 @@
     return false;
   };
 
+  function applyMonthHighlight() {
+    if (!ui.cal) return;
+    ui.cal.setAttribute('data-mh', S.monthHighlight ? '1' : '0');
+    ui.cal.setAttribute('data-mhp', S.monthPalette || 'stone');
+  }
+
   function applyStateTransition(opts) {
     var structure = !!(opts && opts.structure);
     var appearance = !!(opts && opts.appearance);
     if (appearance) {
       colors.clearCache();
       applyTheme();
+      applyLocale();
+      applyMonthHighlight();
     }
     if (structure) viewYear = null;
     renderAll(structure);
@@ -693,13 +762,18 @@
 
   /* ---------- Surgical Sync After Note/Rating Edits ---------- */
   function syncHomeRating() {
-    var seg = document.getElementById('hr');
-    if (!seg) return;
+    var bar = document.getElementById('hr');
+    if (!bar) return;
     var val = S.rate[currentKey] || 0;
-    seg.querySelectorAll('button').forEach(function (btn) {
-      var on = +btn.dataset.r === val;
-      btn.className = on ? 'on' : '';
-      btn.setAttribute('aria-pressed', String(on));
+    bar.classList.remove('lvl-1', 'lvl-2', 'lvl-3');
+    if (val) bar.classList.add('lvl-' + val);
+    bar.querySelectorAll('button').forEach(function (btn) {
+      var r = +btn.dataset.r;
+      var lit = r <= val;
+      var exact = r === val;
+      btn.classList.toggle('lit', lit);
+      btn.classList.toggle('exact', exact);
+      btn.setAttribute('aria-pressed', String(exact));
     });
   }
 
@@ -717,7 +791,7 @@
       var seasonName = dates.seasonInfo(start + 3 * dates.DAY_MS, S.hemi).name;
       row.setAttribute('aria-label', formatWeekAria(w, start, seasonName, rating, !!S.notes[key]));
     }
-    var bar = y === viewYear && ui.strip && ui.strip.children[w - 1];
+    var bar = y === stripYear && ui.strip && ui.strip.children[w - 1];
     if (bar) {
       bar.classList.remove('r1', 'r2', 'r3');
       if (rating && !bar.classList.contains('c')) bar.classList.add('r' + rating);
@@ -750,11 +824,11 @@
     syncWeek(key);
   }
 
-  /* ---------- Pager & Tabs ---------- */
+  /* ---------- Zero-Jitter GPU Pager & Tabs ---------- */
   function setPagerX(x, settled) {
     pagerX = x;
     if (ui.track) {
-      ui.track.style.transform = (settled && x === 0) ? '' : 'translate3d(' + x + 'px,0,0)';
+      ui.track.style.transform = (settled && x === 0) ? '' : 'translate3d(' + x.toFixed(2) + 'px,0,0)';
     }
     if (ui.tabs) {
       var progress = Math.min(1, Math.max(0, -x / pagerWidth));
@@ -762,35 +836,58 @@
     }
   }
 
-  function syncTabs() {
+  function syncTabButtons() {
     if (activeTab === renderedTab) return;
     renderedTab = activeTab;
     for (var i = 0; i < 2; i++) {
       var btn = ui['t' + i];
-      var pane = ui['p' + i];
       if (btn) {
         btn.setAttribute('aria-selected', String(i === activeTab));
         btn.tabIndex = i === activeTab ? 0 : -1;
       }
+    }
+  }
+
+  function syncPaneInert() {
+    for (var i = 0; i < 2; i++) {
+      var pane = ui['p' + i];
       if (pane) pane.inert = i !== activeTab;
     }
   }
 
   function switchTab(targetIndex) {
     closePeek();
+    if (targetIndex === 0 && WC.rhythmDetail && WC.rhythmDetail.isOpen && WC.rhythmDetail.isOpen()) {
+      WC.rhythmDetail.closeActive();
+    }
     cancelAnimationFrame(pagerFrame);
     if (targetIndex !== activeTab) gestures.haptic();
     activeTab = targetIndex;
-    syncTabs();
+    syncTabButtons();
+    syncPaneInert();
+    if (ui.track) ui.track.classList.add('is-panning');
     var from = pagerX;
     var to = -targetIndex * pagerWidth;
+    if (Math.abs(to - from) < 0.5) {
+      setPagerX(to, true);
+      if (ui.track) ui.track.classList.remove('is-panning');
+      return;
+    }
     var startTime = performance.now();
-    var dur = gestures.prefersReducedMotion() ? 1 : DUR_LONG;
+    var dur = gestures.prefersReducedMotion() ? 1 : 300;
     (function step(now) {
       var k = Math.min(1, Math.max(0, now - startTime) / dur);
       var done = k >= 1;
-      setPagerX(done ? to : from + (to - from) * (1 - Math.pow(1 - k, 5)), done);
-      if (!done) pagerFrame = requestAnimationFrame(step);
+      /* Smooth quintic ease-out */
+      var eased = 1 - Math.pow(1 - k, 5);
+      setPagerX(done ? to : from + (to - from) * eased, done);
+      if (!done) {
+        pagerFrame = requestAnimationFrame(step);
+      } else {
+        pagerFrame = 0;
+        if (ui.track) ui.track.classList.remove('is-panning');
+        syncPaneInert();
+      }
     })(startTime);
   }
 
@@ -800,8 +897,8 @@
       '<div class="app">' +
         '<div class="top">' +
           '<span class="top-sp" aria-hidden="true"></span>' +
-          '<span class="brand">Week Calendar</span>' +
-          '<button class="ico" data-a="set" aria-label="Settings">' +
+          '<span class="brand" id="brandTitle" role="button" tabindex="0">' + escapeHtml(t('brand')) + '</span>' +
+          '<button class="ico" data-a="set" aria-label="' + escapeHtml(t('settings')) + '">' +
             '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
               '<circle cx="12" cy="12" r="3"/>' +
               '<path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>' +
@@ -810,28 +907,28 @@
         '</div>' +
         '<div class="tabs" id="tabs" role="tablist">' +
           '<i class="ind"></i>' +
-          '<button role="tab" id="t0" data-t="0" aria-controls="p0">All weeks</button>' +
-          '<button role="tab" id="t1" data-t="1" aria-controls="p1">Current week</button>' +
+          '<button role="tab" id="t0" data-t="0" aria-controls="p0">' + escapeHtml(t('tabAll')) + '</button>' +
+          '<button role="tab" id="t1" data-t="1" aria-controls="p1">' + escapeHtml(t('tabCur')) + '</button>' +
         '</div>' +
         '<div class="pager" id="pg">' +
           '<div class="trk" id="trk">' +
             '<section class="pane pl" id="p0" role="tabpanel" aria-labelledby="t0">' +
               '<div class="lh">' +
                 '<div class="yr">' +
-                  '<button id="pyBtn" data-a="py" aria-label="Previous year"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>' +
+                  '<button id="pyBtn" data-a="py" aria-label="' + escapeHtml(t('prevYear')) + '"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>' +
                   '<span id="yrLabel"></span>' +
-                  '<button id="nyBtn" data-a="ny" aria-label="Next year"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></button>' +
+                  '<button id="nyBtn" data-a="ny" aria-label="' + escapeHtml(t('nextYear')) + '"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></button>' +
                 '</div>' +
-                '<button class="today" id="ty" data-a="ty">This week</button>' +
+                '<button class="today" id="ty" data-a="ty">' + escapeHtml(t('thisWeek')) + '</button>' +
               '</div>' +
               '<div class="cal">' +
                 '<div class="cal-meta">' +
                   '<div class="cal-mo"><i id="moDot"></i><b id="moName"></b><span id="moSea"></span></div>' +
-                  '<div class="cal-leg" id="calLeg"><span><i class="full"></i>Purnima</span><span><i class="new"></i>Amavasya</span></div>' +
+                  '<div class="cal-leg" id="calLeg"></div>' +
                 '</div>' +
                 '<div class="wh" id="wh"></div>' +
                 '<div id="list"></div>' +
-                '<div class="peek-card" id="peekCard" role="region" aria-label="Week quick peek" aria-hidden="true"></div>' +
+                '<div class="peek-card" id="peekCard" role="region" aria-label="' + escapeHtml(t('weekQuickPeek')) + '" aria-hidden="true"></div>' +
               '</div>' +
               '<div class="strip-wrap">' +
                 '<div class="scrub-tip" id="scrubTip" aria-hidden="true"><i id="stDot"></i><b id="stWk"></b><span id="stMeta"></span></div>' +
@@ -841,9 +938,7 @@
                     '<div class="strip" id="st" aria-hidden="true"></div>' +
                     '<span class="strip-cue" aria-hidden="true"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></span>' +
                   '</div>' +
-                  '<div class="strip-scale" aria-hidden="true">' +
-                    '<span>Jan</span><span>Apr</span><span>Jul</span><span>Oct</span><span>Dec</span>' +
-                  '</div>' +
+                  '<div class="strip-scale" aria-hidden="true"></div>' +
                 '</div>' +
               '</div>' +
             '</section>' +
@@ -878,15 +973,206 @@
     ui.stWk = document.getElementById('stWk');
     ui.stMeta = document.getElementById('stMeta');
 
+    applyLocale();
+    applyMonthHighlight();
+    bindBrandEasterEgg();
     ui.list.addEventListener('scroll', onListScroll, { passive: true });
+    bindP1ElasticOverscroll();
     pagerWidth = ui.pager.clientWidth || 1;
     setPagerX(-activeTab * pagerWidth, true);
     renderedTab = -1;
-    syncTabs();
+    syncTabButtons();
+    syncPaneInert();
+  }
+
+  /* Playful Press-and-Hold Firecracker + Year Pop-Up Easter Egg on Main Title */
+  function bindBrandEasterEgg() {
+    var el = document.getElementById('brandTitle');
+    if (!el || el._eeBound) return;
+    el._eeBound = true;
+    var holdTimer = 0;
+    var resetTimer = 0;
+    var active = false;
+
+    function launchFireworks() {
+      if (active) return;
+      active = true;
+      gestures.haptic();
+      var yrStr = num(new Date(todayMs).getUTCFullYear());
+      var origText = t('brand');
+
+      el.classList.remove('ee-pop');
+      void el.offsetWidth;
+      el.textContent = yrStr;
+      el.classList.add('ee-pop');
+
+      if (!gestures.prefersReducedMotion()) {
+        var rect = el.getBoundingClientRect();
+        var host = document.createElement('div');
+        host.className = 'ee-fx-host';
+        host.setAttribute('aria-hidden', 'true');
+        host.style.left = (rect.left + rect.width / 2).toFixed(1) + 'px';
+        host.style.top = (rect.top + rect.height / 2).toFixed(1) + 'px';
+
+        var palette = ['#e67e22', '#1f6e7a', '#d9485f', '#e8b030', '#2e8b57', '#6c5ce7'];
+        var origins = [
+          { ox: -rect.width * 0.52, oy: 4, baseAng: -145, spread: 70, count: 7, distMin: 30, distMax: 58 },
+          { ox:  rect.width * 0.52, oy: 4, baseAng: -35,  spread: 70, count: 7, distMin: 30, distMax: 58 },
+          { ox:  0,                 oy: 0, baseAng: -90,  spread: 360, count: 10, distMin: 22, distMax: 46 }
+        ];
+
+        for (var g = 0; g < origins.length; g++) {
+          var o = origins[g];
+          /* Left & right mini rocket streaks */
+          if (g < 2) {
+            var trail = document.createElement('span');
+            trail.className = 'ee-rocket ' + (g === 0 ? 'ee-rocket-l' : 'ee-rocket-r');
+            trail.style.setProperty('--ox', o.ox.toFixed(1) + 'px');
+            trail.style.setProperty('--oy', o.oy.toFixed(1) + 'px');
+            host.appendChild(trail);
+          }
+          for (var j = 0; j < o.count; j++) {
+            var sp = document.createElement('span');
+            sp.className = 'ee-spark' + (j % 3 === 0 ? ' ee-star' : '');
+            var angDeg = o.baseAng + ((j / Math.max(1, o.count - 1)) - 0.5) * o.spread + (Math.random() * 14 - 7);
+            var rad = angDeg * Math.PI / 180;
+            var dist = o.distMin + Math.random() * (o.distMax - o.distMin);
+            var tx = Math.cos(rad) * dist;
+            var ty = Math.sin(rad) * dist;
+            sp.style.setProperty('--ox', o.ox.toFixed(1) + 'px');
+            sp.style.setProperty('--oy', o.oy.toFixed(1) + 'px');
+            sp.style.setProperty('--tx', tx.toFixed(1) + 'px');
+            sp.style.setProperty('--ty', ty.toFixed(1) + 'px');
+            sp.style.setProperty('--c', palette[(g * 3 + j) % palette.length]);
+            sp.style.setProperty('--d', ((g === 2 ? 40 : 90) + Math.random() * 70).toFixed(0) + 'ms');
+            host.appendChild(sp);
+          }
+        }
+        document.body.appendChild(host);
+        setTimeout(function () { if (host.parentNode) host.parentNode.removeChild(host); }, 1150);
+      }
+
+      clearTimeout(resetTimer);
+      resetTimer = setTimeout(function () {
+        el.classList.remove('ee-pop');
+        el.classList.add('ee-back');
+        el.textContent = origText;
+        setTimeout(function () {
+          el.classList.remove('ee-back');
+          active = false;
+        }, 280);
+      }, 1650);
+    }
+
+    function cancelHold() {
+      if (holdTimer) {
+        clearTimeout(holdTimer);
+        holdTimer = 0;
+      }
+      el.classList.remove('ee-holding');
+    }
+
+    el.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      cancelHold();
+      el.classList.add('ee-holding');
+      holdTimer = setTimeout(function () {
+        holdTimer = 0;
+        el.classList.remove('ee-holding');
+        launchFireworks();
+      }, 420);
+    });
+    el.addEventListener('pointerup', cancelHold);
+    el.addEventListener('pointercancel', cancelHold);
+    el.addEventListener('pointerleave', cancelHold);
+    el.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        launchFireworks();
+      }
+    });
+    el.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  }
+
+  /* Smooth rubber-band elastic overscroll on Current Week (#p1) */
+  function bindP1ElasticOverscroll() {
+    if (!ui.p1) return;
+    var startY = 0;
+    var startX = 0;
+    var pullY = 0;
+    var tracking = false;
+    var activePull = false;
+
+    function getInner() {
+      return document.getElementById('p1Inner');
+    }
+
+    function resetPull() {
+      var inner = getInner();
+      if (!inner) return;
+      if (pullY !== 0) {
+        inner.style.transition = gestures.prefersReducedMotion()
+          ? 'none'
+          : 'transform 380ms cubic-bezier(0.22, 1, 0.36, 1)';
+        inner.style.transform = '';
+      }
+      pullY = 0;
+      tracking = false;
+      activePull = false;
+    }
+
+    ui.p1.addEventListener('touchstart', function (e) {
+      if (e.touches.length !== 1) return;
+      if (e.target.closest('[contenteditable="true"], textarea')) return;
+      startY = e.touches[0].clientY;
+      startX = e.touches[0].clientX;
+      pullY = 0;
+      tracking = true;
+      activePull = false;
+      var inner = getInner();
+      if (inner) inner.style.transition = 'none';
+    }, { passive: true });
+
+    ui.p1.addEventListener('touchmove', function (e) {
+      if (!tracking || e.touches.length !== 1) return;
+      var dy = e.touches[0].clientY - startY;
+      var dx = e.touches[0].clientX - startX;
+      if (!activePull && Math.abs(dx) > Math.abs(dy) * 0.9) {
+        tracking = false;
+        return;
+      }
+      var atTop = ui.p1.scrollTop <= 0;
+      var atBottom = ui.p1.scrollTop + ui.p1.clientHeight >= ui.p1.scrollHeight - 1;
+      if ((atTop && dy > 0) || (atBottom && dy < 0)) {
+        activePull = true;
+        var sign = dy > 0 ? 1 : -1;
+        var absDy = Math.abs(dy);
+        /* Logarithmic rubber-band resistance (max 48px) */
+        pullY = sign * Math.min(48, 48 * (1 - Math.exp(-absDy / 145)));
+        var inner = getInner();
+        if (inner) {
+          inner.style.transition = 'none';
+          inner.style.transform = 'translate3d(0,' + pullY.toFixed(1) + 'px,0)';
+        }
+      } else if (activePull) {
+        resetPull();
+      }
+    }, { passive: true });
+
+    ui.p1.addEventListener('touchend', resetPull, { passive: true });
+    ui.p1.addEventListener('touchcancel', resetPull, { passive: true });
   }
 
   function getRowEl(idx) {
     return rowEls[idx] || null;
+  }
+
+  function rebuildYearOffsets() {
+    yearStartIdx = {};
+    for (var i = 0; i < rowMeta.length; i++) {
+      var y = rowMeta[i].year;
+      if (yearStartIdx[y] === undefined) yearStartIdx[y] = i;
+    }
   }
 
   function cacheRowGeometry() {
@@ -903,6 +1189,152 @@
     }
   }
 
+  /* Purely continuous year chunk — ZERO year divider rows */
+  function buildYearChunk(yr, curYear, curWeek) {
+    var totalWeeks = dates.weeksInYear(yr, S.mode, S.start);
+    var isCurrentYear = yr === curYear;
+    var baseStart = dates.weekOneStart(yr, S.mode, S.start);
+    var html = '';
+    var meta = [];
+    var seasonColors = [];
+
+    for (var w = 1; w <= totalWeeks; w++) {
+      var start = baseStart + (w - 1) * dates.WEEK_MS;
+      var mid = start + 3 * dates.DAY_MS;
+      var key = yr + '-' + w;
+      var stateClass = isCurrentYear
+        ? (w < curWeek ? 'past' : (w === curWeek ? 'cur' : ''))
+        : (yr < curYear ? 'past' : '');
+      var col = weekColorFor(mid);
+      var rating = S.rate[key];
+      var hasNote = !!S.notes[key];
+      var sInfo = dates.seasonInfo(mid, S.hemi);
+      var seasonName = sInfo.name;
+      seasonColors.push(col.solid);
+      var end = start + 6 * dates.DAY_MS;
+      var midMoShort = dates.formatMonthShort(mid);
+      var midMoLong = dates.formatMonthLong(mid);
+      meta.push({
+        year: yr,
+        week: w,
+        top: 0,
+        rowTop: 0,
+        rowHeight: 48,
+        startCalYear: new Date(start).getUTCFullYear(),
+        startMonthShort: dates.formatMonthShort(start),
+        startMonthLong: dates.formatMonthLong(start),
+        midCalYear: new Date(mid).getUTCFullYear(),
+        midMonthShort: midMoShort,
+        midMonthLong: midMoLong,
+        endCalYear: new Date(end).getUTCFullYear(),
+        endMonthShort: dates.formatMonthShort(end),
+        endMonthLong: dates.formatMonthLong(end),
+        monthShort: midMoShort,
+        monthLong: midMoLong,
+        season: seasonName,
+        seasonKey: sInfo.key,
+        color: col.solid
+      });
+
+      var cellsHtml = '';
+      for (var q = 0; q < 7; q++) {
+        var ms = start + q * dates.DAY_MS;
+        var dom = dates.dayOfMonth(ms);
+        var moIdx = new Date(ms).getUTCMonth();
+        var isFirst = dom === 1;
+        var mCls = (moIdx % 2 === 1 ? ' mo-odd' : ' mo-even') +
+          (isFirst && q > 0 ? ' mb-l' : '') +
+          (dom <= 7 ? ' mb-t' : '');
+        cellsHtml +=
+          '<span class="c' + (ms < todayMs ? ' p' : (ms === todayMs ? ' t' : '')) + (isFirst ? ' m' : '') + mCls + '">' +
+          lunarDotHtml(ms) +
+          (isFirst ? '<small>' + dates.formatMonthShort(ms) + '</small>' : '') +
+          num(dom) +
+          '</span>';
+      }
+
+      var label = formatWeekAria(w, start, seasonName, rating, hasNote);
+
+      html +=
+        '<button class="row ' + stateClass + (rating ? ' r' + rating : '') + '" ' +
+        'style="--s:' + col.solid + ';--st:' + col.text + '" ' +
+        'aria-label="' + escapeHtml(label) + '" data-k="' + key + '" data-y="' + yr + '" data-w="' + w + '">' +
+        '<span class="wn' + (hasNote ? ' n' : '') + '">' + num(w) + '</span>' +
+        '<span class="wk-strip">' + cellsHtml + '</span>' +
+        '</button>';
+    }
+
+    return { html: html, meta: meta, seasonColors: isCurrentYear ? seasonColors : null };
+  }
+
+  function renderStripForYear(yr) {
+    if (!ui.strip || yr === stripYear) return;
+    stripYear = yr;
+    var curTuple = currentWeekTuple();
+    var curYear = curTuple[0];
+    var curWeek = curTuple[1];
+    var totalWeeks = dates.weeksInYear(yr, S.mode, S.start);
+    var isCurrentYear = yr === curYear;
+    var baseStart = dates.weekOneStart(yr, S.mode, S.start);
+    var barsHtml = '';
+    for (var w = 1; w <= totalWeeks; w++) {
+      var start = baseStart + (w - 1) * dates.WEEK_MS;
+      var mid = start + 3 * dates.DAY_MS;
+      var key = yr + '-' + w;
+      var stateClass = isCurrentYear
+        ? (w < curWeek ? 'past' : (w === curWeek ? 'cur' : ''))
+        : (yr < curYear ? 'past' : '');
+      var col = weekColorFor(mid);
+      var rating = S.rate[key];
+      var barState = stateClass === 'past' ? 'p' : (stateClass === 'cur' ? 'c' : '');
+      barsHtml +=
+        '<i data-n="' + w + '" style="--s:' + col.solid + '" class="' + barState + (rating && barState !== 'c' ? ' r' + rating : '') + '"></i>';
+    }
+    ui.strip.innerHTML = barsHtml;
+    highlightedBarIndex = -1;
+  }
+
+  function extendContinuousYears() {
+    extendFrame = 0;
+    if (!ui.list || scrubIndex >= 0 || loadedStartYear === null || loadedEndYear === null) return;
+    var curTuple = currentWeekTuple();
+    var curYear = curTuple[0];
+    var curWeek = curTuple[1];
+    var changed = false;
+
+    if (ui.list.scrollTop + ui.list.clientHeight > ui.list.scrollHeight - 520 && loadedEndYear < dates.MAX_YEAR) {
+      var nextY = loadedEndYear + 1;
+      var chunkNext = buildYearChunk(nextY, curYear, curWeek);
+      ui.list.insertAdjacentHTML('beforeend', chunkNext.html);
+      for (var i = 0; i < chunkNext.meta.length; i++) rowMeta.push(chunkNext.meta[i]);
+      loadedEndYear = nextY;
+      changed = true;
+    }
+
+    if (ui.list.scrollTop < 520 && loadedStartYear > dates.MIN_YEAR) {
+      var prevY = loadedStartYear - 1;
+      var chunkPrev = buildYearChunk(prevY, curYear, curWeek);
+      var prevH = ui.list.scrollHeight;
+      var prevScroll = ui.list.scrollTop;
+      if (ui.hlTag) {
+        ui.hlTag.insertAdjacentHTML('afterend', chunkPrev.html);
+      } else {
+        ui.list.insertAdjacentHTML('afterbegin', chunkPrev.html);
+      }
+      var deltaH = ui.list.scrollHeight - prevH;
+      ui.list.scrollTop = prevScroll + deltaH;
+      rowMeta = chunkPrev.meta.concat(rowMeta);
+      loadedStartYear = prevY;
+      changed = true;
+    }
+
+    if (changed) {
+      rebuildYearOffsets();
+      cacheRowGeometry();
+      updateScrollMonth();
+    }
+  }
+
   function paintMonthBar(idx) {
     var m = rowMeta[idx];
     var key = 'w:' + idx;
@@ -910,7 +1342,7 @@
     lastMetaKey = key;
     if (ui.moDot) {
       ui.moDot.hidden = false;
-      ui.moDot.style.background = m.color;
+      ui.moDot.innerHTML = icons.seasonSvg(m.seasonKey, m.color, 13);
     }
     if (ui.moName) ui.moName.textContent = m.monthLong;
     if (ui.moSea) ui.moSea.textContent = '· ' + m.season;
@@ -922,7 +1354,6 @@
     var viewTop = ui.list.scrollTop;
     var viewBot = viewTop + ui.list.clientHeight;
 
-    /* First row whose vertical midpoint is inside the viewport */
     var lo = 0;
     var hi = n - 1;
     while (lo < hi) {
@@ -932,7 +1363,6 @@
     }
     var firstIdx = lo;
 
-    /* Last row whose vertical midpoint is inside the viewport */
     lo = firstIdx;
     hi = n - 1;
     while (lo < hi) {
@@ -946,14 +1376,43 @@
     var mLast = rowMeta[lastIdx];
     if (!mFirst || !mLast) return;
 
-    var label = mFirst.monthLong === mLast.monthLong
-      ? mFirst.monthLong
-      : mFirst.monthShort + ' – ' + mLast.monthShort;
+    var yrCounts = {};
+    var domYear = mFirst.year;
+    var bestCount = 0;
+    for (var i = firstIdx; i <= lastIdx; i++) {
+      var ry = rowMeta[i].year;
+      yrCounts[ry] = (yrCounts[ry] || 0) + 1;
+      if (yrCounts[ry] > bestCount) {
+        bestCount = yrCounts[ry];
+        domYear = ry;
+      }
+    }
+
+    var range = dates.computeVisibleRange(mFirst, mLast);
+    if (range.yrText !== lastYrKey) {
+      lastYrKey = range.yrText;
+      if (ui.yrLabel) {
+        ui.yrLabel.textContent = range.yrText;
+        ui.yrLabel.classList.toggle('span-yrs', range.spansYears);
+      }
+    }
+
+    if (domYear !== viewYear) {
+      viewYear = domYear;
+      if (ui.pyBtn) ui.pyBtn.disabled = viewYear <= dates.MIN_YEAR;
+      if (ui.nyBtn) ui.nyBtn.disabled = viewYear >= dates.MAX_YEAR;
+      renderStripForYear(domYear);
+    }
+
+    var label = range.monthText;
     var key = 'r:' + label;
     if (key === lastMetaKey) return;
     lastMetaKey = key;
 
-    if (ui.moDot) ui.moDot.hidden = true;
+    if (ui.moDot) {
+      ui.moDot.hidden = true;
+      ui.moDot.innerHTML = '';
+    }
     if (ui.moName) ui.moName.textContent = label;
     if (ui.moSea) ui.moSea.textContent = '';
   }
@@ -967,31 +1426,39 @@
     }
   }
 
+  var scrollRaf = 0;
   function onListScroll() {
-    updateTodayButton();
     if (peekState) closePeek();
-    if (scrubIndex < 0) updateScrollMonth();
+    if (scrollRaf) return;
+    scrollRaf = requestAnimationFrame(function () {
+      scrollRaf = 0;
+      updateTodayButton();
+      if (scrubIndex < 0) {
+        updateScrollMonth();
+        if (!extendFrame && ui.list && (ui.list.scrollTop < 560 || ui.list.scrollTop + ui.list.clientHeight > ui.list.scrollHeight - 560)) {
+          extendFrame = requestAnimationFrame(extendContinuousYears);
+        }
+      }
+    });
   }
 
-  function positionScrubHud(idx, rect) {
-    var m = rowMeta[idx];
+  function positionScrubHud(globalIdx, rect, barIdx, barCount) {
+    var m = rowMeta[globalIdx];
     if (!m || !ui.scrubTip) return;
 
-    /* 1. Single smooth floating tooltip above scrubber (zero edge jump, rounded rect) */
-    ui.stDot.style.background = m.color;
-    ui.stWk.textContent = 'W' + m.week;
+    ui.stDot.innerHTML = icons.seasonSvg(m.seasonKey, m.color, 13);
+    ui.stWk.textContent = t('weekShortPrefix') + num(m.week);
     ui.stMeta.textContent = m.monthShort + ' · ' + m.season;
     ui.scrubTip.classList.add('on');
 
-    var count = rowMeta.length || 1;
+    var count = barCount || 1;
     var tipW = ui.scrubTip.offsetWidth || 120;
-    var rawCenter = ((idx + 0.5) / count) * rect.width;
+    var rawCenter = ((barIdx + 0.5) / count) * rect.width;
     var clampedX = Math.max(0, Math.min(rect.width - tipW, rawCenter - tipW / 2));
     ui.scrubTip.style.transform = 'translate3d(' + clampedX.toFixed(1) + 'px, 0, 0)';
 
-    /* 2. Floating Month + Season tag anchored right above Monday of the highlighted week */
     if (ui.hlTag) {
-      ui.hlTag.innerHTML = '<i style="background:' + m.color + '"></i>' + escapeHtml(m.monthLong + ' · ' + m.season);
+      ui.hlTag.innerHTML = icons.seasonSvg(m.seasonKey, m.color, 13) + '<span>' + escapeHtml(m.monthLong + ' · ' + m.season) + '</span>';
       var tagY = m.rowTop >= 40 ? (m.rowTop - 36) : (m.rowTop + m.rowHeight + 10);
       ui.hlTag.style.transform = 'translate3d(0, ' + tagY + 'px, 0)';
       ui.hlTag.classList.add('on');
@@ -1006,12 +1473,15 @@
     viewYear = dates.clampYear(viewYear);
 
     var prevScroll = ui.list.scrollTop;
-    var totalWeeks = dates.weeksInYear(viewYear, S.mode, S.start);
-    var isCurrentYear = viewYear === curYear;
     var baseStart = dates.weekOneStart(viewYear, S.mode, S.start);
     var todayDow = new Date(todayMs).getUTCDay();
 
-    ui.yrLabel.textContent = String(viewYear);
+    loadedStartYear = dates.clampYear(viewYear - 1);
+    loadedEndYear = dates.clampYear(viewYear + 1);
+
+    lastYrKey = '';
+    ui.yrLabel.textContent = num(viewYear);
+    ui.yrLabel.classList.remove('span-yrs');
     ui.pyBtn.disabled = viewYear <= dates.MIN_YEAR;
     ui.nyBtn.disabled = viewYear >= dates.MAX_YEAR;
     if (ui.calLeg) ui.calLeg.hidden = !S.lunar;
@@ -1019,87 +1489,52 @@
     var headerDays = '';
     for (var z = 0; z < 7; z++) {
       var dayMs = baseStart + z * dates.DAY_MS;
-      var isTodayCol = isCurrentYear && new Date(dayMs).getUTCDay() === todayDow;
+      var isTodayCol = new Date(dayMs).getUTCDay() === todayDow;
       headerDays += '<span' + (isTodayCol ? ' class="t"' : '') + '>' + dates.weekdayShort(dayMs) + '</span>';
     }
-    ui.weekHeader.innerHTML = '<span class="wh-wk">WK</span><div class="wh-days">' + headerDays + '</div>';
+    ui.weekHeader.innerHTML = '<span class="wh-wk">' + escapeHtml(t('wkCol')) + '</span><div class="wh-days">' + headerDays + '</div>';
 
     var rowsHtml = '<div class="hl-tag" id="hlTag" aria-hidden="true"></div>';
-    var barsHtml = '';
-    var seasonColors = [];
     rowMeta = [];
+    var currentYearColors = null;
 
-    for (var w = 1; w <= totalWeeks; w++) {
-      var start = baseStart + (w - 1) * dates.WEEK_MS;
-      var mid = start + 3 * dates.DAY_MS;
-      var key = viewYear + '-' + w;
-      var stateClass = isCurrentYear
-        ? (w < curWeek ? 'past' : (w === curWeek ? 'cur' : ''))
-        : (viewYear < curYear ? 'past' : '');
-      var col = weekColorFor(mid);
-      var rating = S.rate[key];
-      var hasNote = !!S.notes[key];
-      var seasonName = dates.seasonInfo(mid, S.hemi).name;
-      seasonColors.push(col.solid);
-      rowMeta.push({
-        week: w,
-        top: 0,
-        rowTop: 0,
-        rowHeight: 48,
-        monthShort: dates.formatMonthShort(mid),
-        monthLong: dates.formatMonthLong(mid),
-        season: seasonName,
-        color: col.solid
-      });
-
-      var cellsHtml = '';
-      for (var q = 0; q < 7; q++) {
-        var ms = start + q * dates.DAY_MS;
-        var dom = dates.dayOfMonth(ms);
-        var isFirst = dom === 1;
-        cellsHtml +=
-          '<span class="c' + (ms < todayMs ? ' p' : (ms === todayMs ? ' t' : '')) + (isFirst ? ' m' : '') + '">' +
-          lunarDotHtml(ms) +
-          (isFirst ? '<small>' + dates.formatMonthShort(ms) + '</small>' : '') +
-          dom +
-          '</span>';
-      }
-
-      var label = formatWeekAria(w, start, seasonName, rating, hasNote);
-
-      rowsHtml +=
-        '<button class="row ' + stateClass + (rating ? ' r' + rating : '') + '" ' +
-        'style="--s:' + col.solid + ';--st:' + col.text + '" ' +
-        'aria-label="' + escapeHtml(label) + '" data-k="' + key + '" data-y="' + viewYear + '" data-w="' + w + '">' +
-        '<span class="wn' + (hasNote ? ' n' : '') + '">' + w + '</span>' +
-        '<span class="wk-strip">' + cellsHtml + '</span>' +
-        '</button>';
-
-      var barState = stateClass === 'past' ? 'p' : (stateClass === 'cur' ? 'c' : '');
-      barsHtml +=
-        '<i data-n="' + w + '" style="--s:' + col.solid + '" class="' + barState + (rating && barState !== 'c' ? ' r' + rating : '') + '"></i>';
+    for (var yr = loadedStartYear; yr <= loadedEndYear; yr++) {
+      var chunk = buildYearChunk(yr, curYear, curWeek);
+      rowsHtml += chunk.html;
+      for (var m = 0; m < chunk.meta.length; m++) rowMeta.push(chunk.meta[m]);
+      if (chunk.seasonColors) currentYearColors = chunk.seasonColors;
     }
 
     highlightedIndex = -1;
+    highlightedBarIndex = -1;
     lastMetaKey = '';
+    stripYear = null;
     ui.list.innerHTML = rowsHtml;
     ui.hlTag = document.getElementById('hlTag');
-    ui.strip.innerHTML = barsHtml;
+    rebuildYearOffsets();
+    renderStripForYear(viewYear);
     cacheRowGeometry();
 
-    if (centerCurrent && curRowCenter !== null) {
-      gestures.glide(ui.list, curRowCenter, 0);
+    if (centerCurrent) {
+      if (viewYear === curYear && curRowCenter !== null) {
+        gestures.glide(ui.list, curRowCenter, 0);
+      } else {
+        var targetIdx = yearStartIdx[viewYear] || 0;
+        var targetEl = getRowEl(targetIdx);
+        ui.list.scrollTop = targetEl ? Math.max(0, targetEl.offsetTop - 8) : 0;
+      }
     } else {
-      ui.list.scrollTop = centerCurrent ? 0 : prevScroll;
+      ui.list.scrollTop = prevScroll;
     }
     todayBtnAt = null;
     updateTodayButton();
     updateScrollMonth();
 
-    return { seasonColors: isCurrentYear ? seasonColors : null };
+    return { seasonColors: currentYearColors };
   }
 
   function renderCurrentWeek(precomputedColors) {
+    if (WC.rhythmDetail && WC.rhythmDetail.closeActive) WC.rhythmDetail.closeActive(true);
     var prevScroll = ui.p1.scrollTop;
     var curTuple = currentWeekTuple();
     var curYear = curTuple[0];
@@ -1108,7 +1543,8 @@
     var totalWeeks = dates.weeksInYear(curYear, S.mode, S.start);
     var calYear = new Date(todayMs).getUTCFullYear();
     var dayOfCalYear = dates.dayOfYear(todayMs) + 1;
-    var pct = Math.min(100, Math.max(1, Math.round(dayOfCalYear / dates.daysInYear(calYear) * 100)));
+    var daysInCalYr = dates.daysInYear(calYear);
+    var pct = Math.min(100, Math.max(1, Math.round(dayOfCalYear / daysInCalYr * 100)));
     var season = dates.seasonInfo(todayMs, S.hemi);
     var weeksLeft = totalWeeks - curWeek;
     currentKey = curYear + '-' + curWeek;
@@ -1123,17 +1559,23 @@
 
     var colNow = weekColorFor(todayMs);
     var moonMain = '', moonSub = '', moonKind = 'waxing', moonBadge = '';
+    var moonIllum = null;
+    var moonEl = null;
     if (S.lunar && lunar) {
       var lun = lunar.liveInfo(todayMs);
       moonKind = lun.kind;
-      moonBadge = 'Tithi ' + lun.pakshaDay + '/15';
+      moonBadge = i18n.tithiUnit() + ' ' + num(lun.pakshaDay) + '/' + num(15);
       moonMain = lun.label;
       moonSub = lun.subText;
+      moonIllum = lun.illum;
+      moonEl = lunar.elongationAt(Date.now());
     }
+    var seasonSubStr = t('daysLeftArrow', { d: num(season.daysUntil), next: season.nextEvent });
     var rhythmHtml = renderRhythmTiles({
       color: colNow.solid,
+      seasonKey: season.key,
       seasonName: season.name,
-      seasonSub: season.daysUntil + 'd left → ' + season.nextEvent,
+      seasonSub: seasonSubStr,
       moonKind: moonKind,
       moonBadge: moonBadge,
       moonMain: moonMain,
@@ -1141,47 +1583,79 @@
     });
 
     var curRate = S.rate[currentKey] || 0;
+    var weeksLeftStr = weeksLeft === 1
+      ? t('weeksLeft1', { n: num(weeksLeft) })
+      : t('weeksLeftN', { n: num(weeksLeft) });
+    var pctStr = t('pctOfYear', {
+      pct: num(pct),
+      yr: num(calYear),
+      d: num(dayOfCalYear),
+      tot: num(daysInCalYr)
+    });
 
     ui.p1.innerHTML =
-      '<div class="wk-hero" style="--s:' + colNow.solid + '">' +
-        '<div class="wk-hero-top">' +
-          '<div class="wk-hero-meta">' +
-            '<span class="wk-rel now">Today</span>' +
-            '<b class="wk-dates">' + dates.formatFullDate(todayMs) + '</b>' +
+      '<div class="p1-inner" id="p1Inner">' +
+        '<div class="wk-hero" style="--s:' + colNow.solid + '">' +
+          '<div class="wk-hero-top">' +
+            '<div class="wk-hero-meta">' +
+              '<span class="wk-rel now">' + escapeHtml(t('today')) + '</span>' +
+              '<b class="wk-dates">' + escapeHtml(dates.formatFullDate(todayMs)) + '</b>' +
+            '</div>' +
+            '<div class="wk-badge" style="--s:' + colNow.solid + '">' +
+              '<span>' + escapeHtml(t('weekWord')) + '</span><strong>' + num(curWeek) + '</strong>' +
+            '</div>' +
           '</div>' +
-          '<div class="wk-badge" style="--s:' + colNow.solid + '">' +
-            '<span>Week</span><strong>' + curWeek + '</strong>' +
+          '<div class="days">' + renderDayCards(curYear, curWeek) + '</div>' +
+          rhythmHtml +
+        '</div>' +
+        '<div class="wk-notes-block">' +
+          '<div class="q wk-q-first">' + escapeHtml(t('notes')) + '</div>' +
+          renderRichNoteHtml('hn', t('notePh', { w: num(curWeek) }), S.notes[currentKey] || '') +
+        '</div>' +
+        '<div class="wk-rate-block wk-rate-inline">' +
+          '<span class="q wk-q-inline">' + escapeHtml(t('rateWeek')) + '</span>' +
+          icons.renderStarsHtml({
+            id: 'hr',
+            rate: curRate,
+            ariaLabel: t('curWeekRatingAria'),
+            size: 22
+          }) +
+        '</div>' +
+        '<div class="wk-prog-card">' +
+          '<div class="prog" role="progressbar" aria-label="' + escapeHtml(t('yearProgress')) + '" aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100">' +
+            '<i style="width:' + pct + '%;background-image:linear-gradient(90deg,' + ribbonColors.join(',') + ');background-size:' + (1e4 / pct).toFixed(2) + '% 100%"></i>' +
           '</div>' +
-        '</div>' +
-        '<div class="days">' + renderDayCards(curYear, curWeek) + '</div>' +
-        rhythmHtml +
-      '</div>' +
-      '<div class="q wk-q-first">How is this week going?</div>' +
-      '<div class="seg" id="hr" role="group" aria-label="Current week rating">' +
-        '<button data-r="1" class="' + (curRate === 1 ? 'on' : '') + '" aria-pressed="' + (curRate === 1) + '">Rough</button>' +
-        '<button data-r="2" class="' + (curRate === 2 ? 'on' : '') + '" aria-pressed="' + (curRate === 2) + '">Okay</button>' +
-        '<button data-r="3" class="' + (curRate === 3 ? 'on' : '') + '" aria-pressed="' + (curRate === 3) + '">Strong</button>' +
-      '</div>' +
-      '<div class="q">Notes</div>' +
-      renderRichNoteHtml('hn', 'What matters most in Week ' + curWeek + '? Capture your focus, small wins, or reflections…', S.notes[currentKey] || '') +
-      '<div class="wk-prog-card">' +
-        '<div class="prog" role="progressbar" aria-label="Year progress" aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100">' +
-          '<i style="width:' + pct + '%;background-image:linear-gradient(90deg,' + ribbonColors.join(',') + ');background-size:' + (1e4 / pct).toFixed(2) + '% 100%"></i>' +
-        '</div>' +
-        '<div class="cap">' +
-          '<span><b>' + pct + '%</b> of ' + calYear + ' · Day ' + dayOfCalYear + ' of ' + dates.daysInYear(calYear) + '</span>' +
-          '<span><b>' + weeksLeft + '</b> week' + (weeksLeft === 1 ? '' : 's') + ' left</span>' +
+          '<div class="cap">' +
+            '<span>' + escapeHtml(pctStr) + '</span>' +
+            '<span><b>' + escapeHtml(weeksLeftStr) + '</b></span>' +
+          '</div>' +
         '</div>' +
       '</div>';
 
     ui.p1.scrollTop = prevScroll;
+    var rhythmGrid = ui.p1.querySelector('.wk-rhythm-grid');
+    if (rhythmGrid && WC.rhythmDetail) {
+      WC.rhythmDetail.bindTiles(rhythmGrid, rhythmDetailOpts(
+        weekStartMs(curYear, curWeek) + 3 * dates.DAY_MS,
+        season.name,
+        seasonSubStr,
+        moonMain,
+        moonSub,
+        moonIllum,
+        moonEl,
+        curWeek,
+        totalWeeks,
+        curYear,
+        season.key
+      ));
+    }
     bindRichNote(
       document.getElementById('hn'),
       document.getElementById('hn-st'),
       function (val, plain) { setNote(currentKey, val, plain, true); },
       dayCheck,
       false,
-      function () { return 'Week ' + curWeek + ' · Notes'; },
+      function () { return t('weekNotesTitle', { w: num(curWeek) }); },
       function () { return S.notes[currentKey] || ''; }
     );
   }
@@ -1191,30 +1665,46 @@
     renderCurrentWeek(gridInfo.seasonColors);
   }
 
+  function jumpToYear(targetYear, dir) {
+    targetYear = dates.clampYear(targetYear);
+    if (loadedStartYear !== null && targetYear >= loadedStartYear && targetYear <= loadedEndYear) {
+      var idx = yearStartIdx[targetYear];
+      var row = idx !== undefined ? getRowEl(idx) : null;
+      if (row && ui.list) {
+        gestures.glide(ui.list, Math.max(0, row.offsetTop - 8), DUR_LONG);
+        return;
+      }
+    }
+    viewYear = targetYear;
+    renderYearGrid(true);
+    animateYearShift(dir || 0);
+  }
+
   function jumpToToday() {
     var curYear = currentWeekYear();
-    if (viewYear !== curYear) {
+    if (curRowCenter !== null && loadedStartYear !== null && curYear >= loadedStartYear && curYear <= loadedEndYear) {
+      gestures.glide(ui.list, curRowCenter, DUR_LONG);
+    } else {
       viewYear = curYear;
       renderYearGrid(true);
       animateYearShift(0);
-    } else if (curRowCenter !== null) {
-      gestures.glide(ui.list, curRowCenter, DUR_LONG);
     }
   }
 
   function revealWeek(year, weekNum) {
-    var switchedYear = year !== viewYear;
-    if (switchedYear) {
+    var loaded = loadedStartYear !== null && year >= loadedStartYear && year <= loadedEndYear;
+    if (!loaded) {
       viewYear = year;
       renderYearGrid(false);
     }
-    var row = getRowEl(weekNum - 1);
+    var offset = yearStartIdx[year];
+    var row = offset !== undefined ? getRowEl(offset + weekNum - 1) : (ui.list && ui.list.querySelector('.row[data-k="' + year + '-' + weekNum + '"]'));
     if (!row || !ui.list) return;
     var top = row.offsetTop;
     var scrollTop = ui.list.scrollTop;
     var height = ui.list.clientHeight;
-    if (switchedYear || top < scrollTop + 14 || top + row.offsetHeight > scrollTop + height - 14) {
-      gestures.glide(ui.list, gestures.centerTop(row, ui.list), switchedYear ? 0 : DUR_LONG);
+    if (!loaded || top < scrollTop + 14 || top + row.offsetHeight > scrollTop + height - 14) {
+      gestures.glide(ui.list, gestures.centerTop(row, ui.list), !loaded ? 0 : DUR_LONG);
     }
   }
 
@@ -1250,6 +1740,7 @@
       weekColorFor: weekColorFor,
       renderDayCards: renderDayCards,
       renderRhythmTiles: renderRhythmTiles,
+      rhythmDetailOpts: rhythmDetailOpts,
       setNote: setNote,
       toggleRating: toggleRating,
       syncWeek: syncWeek,
@@ -1266,8 +1757,11 @@
     if (ui.stripTrack) ui.stripTrack.classList.remove('scrubbing');
     if (ui.scrubTip) ui.scrubTip.classList.remove('on');
     if (ui.hlTag) ui.hlTag.classList.remove('on');
+    if (highlightedBarIndex >= 0) {
+      if (ui.strip && ui.strip.children[highlightedBarIndex]) ui.strip.children[highlightedBarIndex].classList.remove('h');
+      highlightedBarIndex = -1;
+    }
     if (highlightedIndex >= 0) {
-      if (ui.strip && ui.strip.children[highlightedIndex]) ui.strip.children[highlightedIndex].classList.remove('h');
       var prevRow = getRowEl(highlightedIndex);
       if (prevRow) prevRow.classList.remove('hl');
       highlightedIndex = -1;
@@ -1275,7 +1769,7 @@
     if (scrubIndex < 0) updateScrollMonth();
   }
 
-  /* ---------- Long-Press Contextual Week Peek (Android Muscle Memory) ---------- */
+  /* ---------- Long-Press Contextual Week Peek ---------- */
   var peekState = null;
   var holdTimer = 0;
   var holdOrigin = null;
@@ -1305,17 +1799,15 @@
     var relTxt = dates.relativeWeekLabel(diff);
     var rate = S.rate[key] || 0;
     var note = noteToPlainText(S.notes[key] || '');
-    var rangeStr = dates.formatShortDate(start) + ' – ' + dates.formatShortDate(end) + ', ' + year;
+    var rangeStr = dates.formatShortDate(start) + ' – ' + dates.formatShortDate(end) + ', ' + num(year);
 
-    /* Weekly-honest lunar badge: ONLY show major weekly milestones (Purnima / Amavasya).
-       Never show a single day's Tithi for an entire 7-day week. */
     var moonPill = '';
     if (S.lunar && lunar) {
       var ws = lunar.weekSummary(start);
       if (ws.event === 'full') {
-        moonPill = '<span class="peek-chip"><i class="lun-dot full inline" aria-hidden="true"></i> Purnima · ' + escapeHtml(ws.dayLabel) + '</span>';
+        moonPill = '<span class="peek-chip"><i class="lun-dot full inline" aria-hidden="true"></i>' + escapeHtml(i18n.fullMoonName() + ' · ' + ws.dayLabel) + '</span>';
       } else if (ws.event === 'new') {
-        moonPill = '<span class="peek-chip"><i class="lun-dot new inline" aria-hidden="true"></i> Amavasya · ' + escapeHtml(ws.dayLabel) + '</span>';
+        moonPill = '<span class="peek-chip"><i class="lun-dot new inline" aria-hidden="true"></i>' + escapeHtml(i18n.newMoonName() + ' · ' + ws.dayLabel) + '</span>';
       }
     }
 
@@ -1323,14 +1815,15 @@
       ? '<button type="button" data-po="1" class="peek-note-line">' + escapeHtml(note) + '</button>'
       : '';
 
-    /* Apple HIG Context Menu rule: omit unavailable actions (rating for upcoming weeks) instead of dimming */
     var rateHtml = isFuture
       ? ''
-      : '<div class="peek-seg" role="group" aria-label="Quick week rating">' +
-          '<button type="button" data-pr="1" class="' + (rate === 1 ? 'on' : '') + '">Rough</button>' +
-          '<button type="button" data-pr="2" class="' + (rate === 2 ? 'on' : '') + '">Okay</button>' +
-          '<button type="button" data-pr="3" class="' + (rate === 3 ? 'on' : '') + '">Strong</button>' +
-        '</div>';
+      : icons.renderStarsHtml({
+          rate: rate,
+          dataAttr: 'data-pr',
+          ariaLabel: t('quickRatingAria'),
+          extraCls: 'peek-stars',
+          size: 20
+        });
 
     ui.peekCard.innerHTML =
       '<div class="peek-top">' +
@@ -1338,15 +1831,15 @@
           '<span class="peek-rel' + (diff === 0 ? ' now' : '') + '">' + escapeHtml(relTxt) + '</span>' +
           '<b class="peek-dates">' + escapeHtml(rangeStr) + '</b>' +
         '</div>' +
-        '<div class="wk-badge sm" style="--s:' + col.solid + '"><span>Week</span><strong>' + weekNum + '</strong></div>' +
+        '<div class="wk-badge sm" style="--s:' + col.solid + '"><span>' + escapeHtml(t('weekWord')) + '</span><strong>' + num(weekNum) + '</strong></div>' +
       '</div>' +
       '<div class="peek-chips">' +
-        '<span class="peek-chip"><i style="background:' + col.solid + '"></i>' + escapeHtml(season.name) + '</span>' +
+        '<span class="peek-chip">' + icons.seasonSvg(season.key, col.solid, 13) + escapeHtml(season.name) + '</span>' +
         moonPill +
       '</div>' +
       noteHtml +
       rateHtml +
-      '<button type="button" data-po="1" class="peek-open-bar">Open week →</button>';
+      '<button type="button" data-po="1" class="peek-open-bar">' + escapeHtml(t('openWeek')) + '</button>';
   }
 
   function openPeek(row) {
@@ -1370,8 +1863,6 @@
     var maxY = Math.max(minY, calRect.height - cardH - 10);
     var gap = 10;
 
-    /* Apple HIG Popover Positioning: anchor directly adjacent (above or below) the pressed row
-       so visual connection is immediate and the pressed row is never obscured. */
     var spaceAbove = rowTopInCal - minY;
     var spaceBelow = (calRect.height - 10) - rowBotInCal;
     var topY;
@@ -1436,15 +1927,11 @@
       if (action === 'set') return WC.settingsSheet.open(sheetCtx);
       if (action === 'py') {
         if (viewYear <= dates.MIN_YEAR) return;
-        viewYear--;
-        renderYearGrid(true);
-        return animateYearShift(-1);
+        return jumpToYear(viewYear - 1, -1);
       }
       if (action === 'ny') {
         if (viewYear >= dates.MAX_YEAR) return;
-        viewYear++;
-        renderYearGrid(true);
-        return animateYearShift(1);
+        return jumpToYear(viewYear + 1, 1);
       }
       if (action === 'ty') return jumpToToday();
       if (btn.dataset.w) {
@@ -1453,7 +1940,6 @@
       }
     });
 
-    /* Android-native press & hold (380ms) on any week or day -> contextual peek card */
     ui.list.addEventListener('pointerdown', function (e) {
       if (!e.isPrimary || (e.pointerType === 'mouse' && e.button)) return;
       var row = e.target.closest('.row');
@@ -1483,34 +1969,63 @@
       if (e.key === 'Escape' && peekState) closePeek();
     });
 
-    /* Jitter-free scrubber pan with single floating HUD + Monday-aligned highlight tag */
+    WC.switchTab = switchTab;
+
+    /* Silky-smooth continuous fractional scrubber pan (60fps damped spring, zero row-jump jhatka) */
+    var scrubSpanMin = 0;
+    var scrubSpanMax = 0;
+    var scrubActive = false;
+
+    function runScrubCamera() {
+      scrubCamFrame = 0;
+      if (scrubTargetTop === null || !ui.list) return;
+      var cur = ui.list.scrollTop;
+      var diff = scrubTargetTop - cur;
+      if (Math.abs(diff) < 0.6) {
+        ui.list.scrollTop = scrubTargetTop;
+        if (!scrubActive) scrubTargetTop = null;
+        return;
+      }
+      ui.list.scrollTop = cur + diff * 0.38;
+      scrubCamFrame = requestAnimationFrame(runScrubCamera);
+    }
+
     gestures.pan(ui.strip, {
       now: true,
-      go: function (d) {
+      go: function () {
+        scrubActive = true;
         stripRect = ui.strip.getBoundingClientRect();
-        scrubLastX = d.x;
-        scrubLastT = performance.now();
-        scrubLerp = 0.22;
+        var count = ui.strip ? ui.strip.children.length : 0;
+        var baseIdx = yearStartIdx[stripYear] !== undefined ? yearStartIdx[stripYear] : 0;
+        var firstRow = getRowEl(baseIdx);
+        var lastRow = getRowEl(baseIdx + Math.max(0, count - 1));
+        var maxTop = ui.list ? Math.max(0, ui.list.scrollHeight - ui.list.clientHeight) : 0;
+        scrubSpanMin = firstRow ? Math.max(0, Math.min(maxTop, gestures.centerTop(firstRow, ui.list))) : 0;
+        scrubSpanMax = lastRow ? Math.max(0, Math.min(maxTop, gestures.centerTop(lastRow, ui.list))) : maxTop;
       },
       mv: function (d, e) {
         if (!ui.strip || !ui.list) return;
         var count = ui.strip.children.length;
         var rect = stripRect || ui.strip.getBoundingClientRect();
         if (!count || rect.width <= 0) return;
-        var i = Math.min(count - 1, Math.max(0, Math.floor((e.clientX - rect.left) / rect.width * count)));
-        var nowT = performance.now();
-        var dt = Math.max(1, nowT - scrubLastT);
-        var speed = Math.abs(e.clientX - scrubLastX) / dt; /* px per ms */
-        scrubLastX = e.clientX;
-        scrubLastT = nowT;
-        /* Snappy-yet-synced damping: stays locked to finger without floaty lag */
-        scrubLerp = Math.max(0.20, Math.min(0.46, 0.20 + speed * 0.24));
+
+        var frac = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+        var i = Math.min(count - 1, Math.max(0, Math.floor(frac * count)));
+        var baseIdx = yearStartIdx[stripYear] !== undefined ? yearStartIdx[stripYear] : 0;
+        var gIdx = baseIdx + i;
+
+        /* Continuous fractional scroll target — zero discrete row-step jerks */
+        scrubTargetTop = scrubSpanMin + (scrubSpanMax - scrubSpanMin) * frac;
+        if (!scrubCamFrame) scrubCamFrame = requestAnimationFrame(runScrubCamera);
+
         if (i === scrubIndex) return;
         scrubIndex = i;
         clearTimeout(highlightTimer);
 
-        if (highlightedIndex >= 0 && highlightedIndex !== i) {
-          if (ui.strip.children[highlightedIndex]) ui.strip.children[highlightedIndex].classList.remove('h');
+        if (highlightedBarIndex >= 0 && highlightedBarIndex !== i) {
+          if (ui.strip.children[highlightedBarIndex]) ui.strip.children[highlightedBarIndex].classList.remove('h');
+        }
+        if (highlightedIndex >= 0 && highlightedIndex !== gIdx) {
           var oldRow = getRowEl(highlightedIndex);
           if (oldRow) oldRow.classList.remove('hl');
         }
@@ -1518,68 +2033,47 @@
         ui.list.classList.add('scrub');
         if (ui.stripTrack) ui.stripTrack.classList.add('scrubbing');
         ui.strip.children[i].classList.add('h');
-        paintMonthBar(i);
-        positionScrubHud(i, rect);
+        highlightedBarIndex = i;
+        paintMonthBar(gIdx);
+        positionScrubHud(gIdx, rect, i, count);
 
-        var row = getRowEl(i);
-        highlightedIndex = i;
-        if (row) {
-          row.classList.add('hl');
-          var rawTop = gestures.centerTop(row, ui.list);
-          var maxTop = Math.max(0, ui.list.scrollHeight - ui.list.clientHeight);
-          scrubTargetTop = Math.max(0, Math.min(maxTop, rawTop));
-          if (gestures.prefersReducedMotion()) {
-            ui.list.scrollTop = scrubTargetTop;
-          } else if (!scrubCamFrame) {
-            (function camTick() {
-              if (scrubTargetTop === null || !ui.list) {
-                scrubCamFrame = 0;
-                return;
-              }
-              var diff = scrubTargetTop - ui.list.scrollTop;
-              if (Math.abs(diff) < 0.75) {
-                ui.list.scrollTop = scrubTargetTop;
-                scrubCamFrame = 0;
-                return;
-              }
-              /* Tightly synced camera: glides smoothly without trailing behind thumb */
-              var distFactor = Math.min(0.16, Math.abs(diff) / 1800);
-              var alpha = Math.min(0.52, scrubLerp + distFactor);
-              ui.list.scrollTop += diff * alpha;
-              scrubCamFrame = requestAnimationFrame(camTick);
-            })();
-          }
-        }
+        var row = getRowEl(gIdx);
+        highlightedIndex = gIdx;
+        if (row) row.classList.add('hl');
       },
       up: function () {
+        scrubActive = false;
         scrubIndex = -1;
         stripRect = null;
-        if (scrubTargetTop !== null && ui.list) {
-          cancelAnimationFrame(scrubCamFrame);
-          scrubCamFrame = 0;
-          gestures.glide(ui.list, scrubTargetTop, 260);
-          scrubTargetTop = null;
+        if (highlightedIndex >= 0 && ui.list) {
+          var finalRow = getRowEl(highlightedIndex);
+          if (finalRow) {
+            var maxTop = Math.max(0, ui.list.scrollHeight - ui.list.clientHeight);
+            scrubTargetTop = Math.max(0, Math.min(maxTop, gestures.centerTop(finalRow, ui.list)));
+            if (!scrubCamFrame) scrubCamFrame = requestAnimationFrame(runScrubCamera);
+          }
         }
         if (ui.list) ui.list.classList.remove('scrub');
         if (ui.stripTrack) ui.stripTrack.classList.remove('scrubbing');
         if (ui.scrubTip) ui.scrubTip.classList.remove('on');
-        if (highlightedIndex >= 0 && ui.strip && ui.strip.children[highlightedIndex]) {
-          ui.strip.children[highlightedIndex].classList.remove('h');
+        if (highlightedBarIndex >= 0 && ui.strip && ui.strip.children[highlightedBarIndex]) {
+          ui.strip.children[highlightedBarIndex].classList.remove('h');
         }
-        highlightTimer = setTimeout(clearScrubHighlight, 900);
+        highlightTimer = setTimeout(clearScrubHighlight, 750);
       }
     });
 
-    /* Pager pan excluding scrubber strip, mouse textarea drags, and Android 24px edge back zone */
+    /* Zero-jitter GPU pager pan (fixed ui.track reference) */
     gestures.pan(ui.pager, {
       ok: function (e) {
         var vw = window.innerWidth || document.documentElement.clientWidth || 0;
         if (e.pointerType === 'touch' && vw > 0 && (e.clientX < 24 || e.clientX > vw - 24)) return false;
-        return !e.target.closest('#st') && !(e.pointerType === 'mouse' && e.target.closest('textarea, [contenteditable="true"], .note-card'));
+        return !e.target.closest('#st, .rh-wheel--interactive') && !(e.pointerType === 'mouse' && e.target.closest('textarea, [contenteditable="true"], .note-card'));
       },
-      dir: function (dx, dy) { return Math.abs(dy) > Math.abs(dx) ? '' : 'x'; },
+      dir: function (dx, dy) { return Math.abs(dy) * 1.18 > Math.abs(dx) ? '' : 'x'; },
       go: function () {
         cancelAnimationFrame(pagerFrame);
+        if (ui.track) ui.track.classList.add('is-panning');
         pagerBaseX = pagerX;
       },
       mv: function (d) { setPagerX(gestures.rubberband(pagerBaseX + d.dx, pagerWidth), false); },
@@ -1599,13 +2093,19 @@
       }
     });
 
-    window.addEventListener('pagehide', function () { store.saveNow(); });
+    window.addEventListener('pagehide', function () {
+      if (activeFocusNoteFlush) activeFocusNoteFlush();
+      store.saveNow();
+    });
     document.addEventListener('visibilitychange', function () {
-      if (document.hidden) store.saveNow();
-      else dayCheck();
+      if (document.hidden) {
+        if (activeFocusNoteFlush) activeFocusNoteFlush();
+        store.saveNow();
+      } else {
+        dayCheck();
+      }
     });
 
-    /* Safe multi-tab sync even when a bottom sheet is currently open */
     window.addEventListener('storage', function (e) {
       if (e.key !== store.STORAGE_KEY || !e.newValue) return;
       try {
@@ -1616,11 +2116,13 @@
           if (diff.structureChanged) {
             pendingSync = diff;
             activeSheet.shut(false, false);
-            showToast('Calendar settings updated in another tab.');
+            showToast(t('toastTabSync'));
           } else {
             if (diff.appearanceChanged) {
               colors.clearCache();
               applyTheme();
+              applyLocale();
+              applyMonthHighlight();
             }
             if (activeSheet.syncFromState) activeSheet.syncFromState();
             pendingSync = diff;
@@ -1631,7 +2133,6 @@
       } catch (err) {}
     });
 
-    /* rAF-throttled resize cancels in-flight tab transition and refreshes scroll cache */
     window.addEventListener('resize', function () {
       if (resizeFrame) return;
       resizeFrame = requestAnimationFrame(function () {
@@ -1649,7 +2150,6 @@
     });
   }
 
-  /* Roll over at midnight — never while user is typing or has a sheet open */
   function dayCheck() {
     var nextToday = dates.todayUtcMs();
     if (nextToday === todayMs) return;
@@ -1659,7 +2159,6 @@
     applyStateTransition({ structure: true, appearance: false });
   }
 
-  /* Register offline-first Service Worker safely only on http/https origins */
   function registerOfflineWorker() {
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
       navigator.serviceWorker.register('./sw.js').catch(function () {});
@@ -1668,7 +2167,7 @@
 
   /* ---------- Boot ---------- */
   store.setSaveErrorHandler(function () {
-    showToast('Could not save changes — device storage may be full or restricted.', 4500);
+    showToast(t('toastSaveErr'), 4500);
   });
   store.load();
   applyTheme();

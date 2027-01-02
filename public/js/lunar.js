@@ -2,14 +2,7 @@
  Offline high-precision Hindu Panchang Lunar, Paksha, and Tithi engine.
  Based on Jean Meeus ("Astronomical Algorithms", Ch. 25 & Ch. 47 — 25 periodic
  lunar terms + Terrestrial Time Delta-T + eccentricity factor E).
- Features:
-  - True astronomical local sunrise (NOAA/Meeus solar declination & hour angle)
-  - Udaya Tithi (prevailing Tithi at local sunrise) + exact transition time (binary search)
-  - Vriddhi Tithi (2-day Tithi spanning two sunrises) & Kshaya Tithi (skipped-sunrise) detection
-  - Live current-moment Tithi (`liveInfo(nowMs)`) so evening transitions update immediately
-  - Continuous 24h local Panchang observance window [14:45 -> 14:45] verified 13/13 Purnima
-    & 12/12 Amavasya (100%) against Drik Panchang 2026 New Delhi IST (zero double-dots/misses).
- Zero dependencies, <0.15 ms per call, accurate across 1900–2199.
+ Fully integrated with WC.i18n for English (Indian/Standard) & Hindi (Devanagari/Roman).
 */
 (function (root) {
   'use strict';
@@ -18,7 +11,7 @@
   var DEG = Math.PI / 180;
   var DAY_MS = 864e5;
   var HOUR_MS = 36e5;
-  var DELTA_T_MS = 69200; /* ~69.2s UTC -> Terrestrial Time (TT) for 2020s */
+  var DELTA_T_MS = 69200;
 
   var TITHI_NAMES = [
     'Pratipada', 'Dwitiya', 'Tritiya', 'Chaturthi', 'Panchami',
@@ -36,12 +29,10 @@
     return r < 0 ? r + 360 : r;
   }
 
-  /* Local timezone offset in ms east of UTC (e.g. +5.5h for India IST) */
   function localOffsetMs(utcDayMs) {
     return -new Date(utcDayMs).getTimezoneOffset() * 60000;
   }
 
-  /* Representative observer coordinates from local timezone (IST -> New Delhi; else TZ meridian) */
   function observerCoords(tzOffMs) {
     var tzHours = tzOffMs / HOUR_MS;
     if (Math.abs(tzHours - 5.5) < 0.05) {
@@ -50,7 +41,6 @@
     return { lat: 25.0, lon: tzHours * 15 };
   }
 
-  /* True astronomical sunrise UTC timestamp for calendar day `ms` (UTC midnight) */
   function sunriseUtcMs(ms, tzOffMs) {
     var coords = observerCoords(tzOffMs);
     var n = Math.floor(ms / DAY_MS) - 10957.5;
@@ -72,14 +62,12 @@
     return ms + sunriseUtcMin * 60000;
   }
 
-  /* Exact geocentric Moon-Sun ecliptic elongation in degrees [0, 360) at UTC timestamp `ms` */
   function elongationAt(ms) {
     var jd = (ms + DELTA_T_MS) / DAY_MS + 2440587.5;
     var T = (jd - 2451545.0) / 36525.0;
     var T2 = T * T;
     var T3 = T2 * T;
 
-    /* Sun's true longitude (Meeus Ch. 25) */
     var L0 = normDeg(280.46646 + 36000.76983 * T + 0.0003032 * T2);
     var M = normDeg(357.52911 + 35999.05029 * T - 0.0001537 * T2);
     var Mr = M * DEG;
@@ -88,7 +76,6 @@
       + 0.000289 * Math.sin(3 * Mr);
     var sunLon = normDeg(L0 + Csun);
 
-    /* Moon's ecliptic longitude (Meeus Ch. 47 — top 25 periodic terms + eccentricity E) */
     var E = 1 - 0.002516 * T - 0.0000074 * T2;
     var Lp = normDeg(218.3164477 + 481267.88123421 * T - 0.0015786 * T2 + T3 / 538841);
     var D = normDeg(297.8501921 + 445267.1114034 * T - 0.0018819 * T2 + T3 / 545868);
@@ -129,7 +116,6 @@
     return normDeg(moonLon - sunLon);
   }
 
-  /* Binary-search exact UTC timestamp when elongation crosses targetDeg in [t0, t1] */
   function findCrossing(t0, t1, targetDeg) {
     var lo = t0;
     var hi = t1;
@@ -142,8 +128,8 @@
     return (lo + hi) * 0.5;
   }
 
-  /* Format a UTC timestamp as concise local 12h clock (e.g. "7:17 PM") */
   function formatLocalClock(utcMs) {
+    if (WC.i18n && WC.i18n.formatClock) return WC.i18n.formatClock(utcMs);
     var d = new Date(utcMs);
     var h = d.getHours();
     var m = d.getMinutes();
@@ -152,13 +138,10 @@
     return h + ':' + (m < 10 ? '0' : '') + m + ' ' + ap;
   }
 
-  /* Returns Drik Panchang-aligned lunar info for a calendar day UTC-midnight timestamp `ms` */
   function dayInfo(ms) {
     if (dayCache[ms]) return dayCache[ms];
 
     var tzOff = localOffsetMs(ms);
-
-    /* Continuous 24h local Panchang window [14:45 local D, 14:45 local D+1) for syzygy observance */
     var winStart = ms + 14.75 * HOUR_MS - tzOff;
     var winEnd = winStart + DAY_MS;
     var elStart = elongationAt(winStart);
@@ -167,7 +150,6 @@
     var isNew = elStart > 330 && elEnd < 30;
     var isFull = elStart < 180 && elEnd >= 180 && (elEnd - elStart) < 40;
 
-    /* True astronomical sunrise for Udaya Tithi + local noon illumination */
     var srMs = sunriseUtcMs(ms, tzOff);
     var elSunrise = elongationAt(srMs);
     var elNoon = elongationAt(ms + 12 * HOUR_MS - tzOff);
@@ -203,47 +185,54 @@
     return info;
   }
 
-  /* Live right-now Tithi & exact transition info (handles Vriddhi 2-day & Kshaya skipped Tithis) */
   function liveInfo(todayUtcMs, nowMs) {
+    var i18n = WC.i18n;
     var now = nowMs || Date.now();
     var tzOff = localOffsetMs(todayUtcMs);
     var base = dayInfo(todayUtcMs);
     var nextSrMs = sunriseUtcMs(todayUtcMs + DAY_MS, tzOff);
     var prevSrMs = sunriseUtcMs(todayUtcMs - DAY_MS, tzOff);
 
-    /* Exact elongation & live Tithi right now */
     var elNow = elongationAt(now);
     var liveIdx = Math.min(29, Math.floor(elNow / 12));
     var liveIllum = base.isFull ? 100 : (base.isNew ? 0 : Math.round((1 - Math.cos(elNow * DEG)) * 50));
 
-    /* Find exact end time of the current active Tithi */
     var nextDeg = ((liveIdx + 1) * 12) % 360;
     var endsAt = findCrossing(now, now + 32 * HOUR_MS, nextDeg);
 
-    /* Detect true Vriddhi Tithi (same Tithi prevailing at TWO consecutive sunrises) */
     var todaySrIdx = base.udayaTithi - 1;
     var prevIdx = Math.min(29, Math.floor(elongationAt(prevSrMs) / 12));
     var nextSrIdx = Math.min(29, Math.floor(elongationAt(nextSrMs) / 12));
     var isVriddhi = (liveIdx === todaySrIdx) && (todaySrIdx === prevIdx || todaySrIdx === nextSrIdx);
 
-    /* Keep Purnima / Amavasya anchored on observance days so Moon tile & calendar dot agree */
     var effIdx = base.isFull ? 14 : (base.isNew ? 29 : liveIdx);
     var paksha = effIdx < 15 ? 'Shukla' : 'Krishna';
     var pakshaDay = (effIdx % 15) + 1;
     var tithiName = TITHI_NAMES[effIdx];
-    var label = base.isFull ? 'Purnima' : (base.isNew ? 'Amavasya' : (paksha + ' ' + tithiName));
-    var trend = paksha === 'Shukla' ? 'Waxing' : 'Waning';
+    var label = i18n
+      ? i18n.tithiLabel(effIdx, base.isFull, base.isNew)
+      : (base.isFull ? 'Purnima' : (base.isNew ? 'Amavasya' : (paksha + ' ' + tithiName)));
+    var trend = i18n ? i18n.trendName(paksha) : (paksha === 'Shukla' ? 'Waxing' : 'Waning');
 
-    /* Build crisp, accurate sub-cue with exact end time or 2-day Vriddhi indicator */
     var subText = '';
     if (base.isFull) {
-      subText = 'Full Moon · 100% lit';
+      subText = i18n ? i18n.t('fullMoonLit') : 'Full Moon · 100% lit';
     } else if (base.isNew) {
-      subText = 'New Moon · 0% lit';
+      subText = i18n ? i18n.t('newMoonLit') : 'New Moon · 0% lit';
+    } else if (i18n && i18n.isStandardEn()) {
+      subText = trend + ' · ' + i18n.t('litPct', { n: liveIllum });
     } else if (endsAt > nextSrMs) {
-      subText = (isVriddhi ? '2-day Tithi · ' : (trend + ' · ')) + liveIllum + '% lit';
+      if (i18n) {
+        subText = isVriddhi
+          ? i18n.t('twoDayTithi', { n: liveIllum })
+          : (trend + ' · ' + i18n.t('litPct', { n: liveIllum }));
+      } else {
+        subText = (isVriddhi ? '2-day Tithi · ' : (trend + ' · ')) + liveIllum + '% lit';
+      }
     } else {
-      subText = 'Till ' + formatLocalClock(endsAt) + ' · ' + liveIllum + '% lit';
+      subText = i18n
+        ? i18n.t('tillClockLit', { t: formatLocalClock(endsAt), n: liveIllum })
+        : ('Till ' + formatLocalClock(endsAt) + ' · ' + liveIllum + '% lit');
     }
 
     return {
@@ -264,36 +253,39 @@
     };
   }
 
-  /* Summarize the lunar highlight across a 7-day week starting at `weekStartMs` */
   function weekSummary(weekStartMs) {
     var dates = WC.dates;
+    var i18n = WC.i18n;
+    var num = i18n ? i18n.num : String;
     for (var i = 0; i < 7; i++) {
       var ms = weekStartMs + i * DAY_MS;
       var d = dayInfo(ms);
       if (d.isFull) {
+        var dlF = dates.weekdayShort(ms) + ' ' + num(dates.dayOfMonth(ms));
         return {
           event: 'full',
           glyph: '○',
-          dayLabel: dates.weekdayShort(ms) + ' ' + dates.dayOfMonth(ms),
-          text: 'Full Moon (Purnima) · ' + dates.weekdayShort(ms) + ' ' + dates.dayOfMonth(ms)
+          dayLabel: dlF,
+          text: (i18n ? i18n.fullMoonName() : 'Full Moon (Purnima)') + ' · ' + dlF
         };
       }
       if (d.isNew) {
+        var dlN = dates.weekdayShort(ms) + ' ' + num(dates.dayOfMonth(ms));
         return {
           event: 'new',
           glyph: '●',
-          dayLabel: dates.weekdayShort(ms) + ' ' + dates.dayOfMonth(ms),
-          text: 'New Moon (Amavasya) · ' + dates.weekdayShort(ms) + ' ' + dates.dayOfMonth(ms)
+          dayLabel: dlN,
+          text: (i18n ? i18n.newMoonName() : 'New Moon (Amavasya)') + ' · ' + dlN
         };
       }
     }
     var mid = dayInfo(weekStartMs + 3 * DAY_MS);
-    var trend = mid.paksha === 'Shukla' ? 'Waxing' : 'Waning';
+    var trend = i18n ? i18n.trendName(mid.paksha) : (mid.paksha === 'Shukla' ? 'Waxing' : 'Waning');
     return {
       event: '',
       glyph: mid.glyph,
       dayLabel: '',
-      text: 'Moon ' + mid.illum + '% lit · ' + trend + ' (' + mid.paksha + ')'
+      text: (i18n ? i18n.t('moon') : 'Moon') + ' ' + num(mid.illum) + '% · ' + trend
     };
   }
 

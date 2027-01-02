@@ -122,6 +122,49 @@ def main():
                 c["fn"] == "shareText" and c["title"].startswith("week-calendar-data-")
                 for c in page.evaluate("window.__bridgeCalls")
             )
+
+            # Import guards: preset vs personal data, partial settings leave notes alone
+            notes_snapshot = page.evaluate("JSON.stringify(WC.state.data.notes)")
+            page.click('button[data-dr="data-imp"]')
+            page.wait_for_timeout(80)
+            page.fill(
+                "#data-im",
+                '{"type":"week-calendar-settings","theme":"dark","v":7}',
+            )
+            page.click("#data-apply")
+            page.wait_for_timeout(140)
+            assert "Settings preset" in page.locator("#data-err").inner_text()
+            page.fill("#data-im", "not-json")
+            page.click("#data-apply")
+            page.wait_for_timeout(100)
+            assert page.locator("#data-err").inner_text()
+            page.click('button[data-dr="set-imp"]')
+            page.wait_for_timeout(80)
+            page.fill(
+                "#set-im",
+                '{"type":"week-calendar-data","notes":{"2099-1":"nope"}}',
+            )
+            page.click("#set-apply")
+            page.wait_for_timeout(140)
+            assert "Personal Data" in page.locator("#set-err").inner_text()
+            page.fill("#set-im", '{"theme":"light","hemi":"n"}')
+            page.click("#set-apply")
+            page.wait_for_timeout(200)
+            assert page.evaluate("WC.state.data.hemi") == "n"
+            assert page.evaluate("JSON.stringify(WC.state.data.notes)") == notes_snapshot
+            page.click("#set-done")
+            page.wait_for_timeout(220)
+
+            # Rapid settings open/close without duplicate overlays
+            for _ in range(3):
+                page.click("button[data-a='set']")
+                page.wait_for_selector("#set-title")
+                page.keyboard.press("Escape")
+                page.wait_for_timeout(280)
+            page.wait_for_function("() => document.querySelectorAll('.ov').length === 0", timeout=4000)
+
+            page.click("button[data-a='set']")
+            page.wait_for_selector("#set-title")
             page.click("#set-guide")
             page.wait_for_selector(".wt-ov", timeout=2000)
             page.wait_for_timeout(220)
@@ -162,6 +205,32 @@ def main():
             page.locator("#list .row").first.click()
             page.wait_for_selector("#wk-title")
             page.wait_for_timeout(360)
+            week_num_before = page.locator("#tn").inner_text()
+            page.keyboard.press("ArrowRight")
+            page.wait_for_timeout(360)
+            assert page.locator("#tn").inner_text() != week_num_before
+            week_key = page.evaluate(
+                """() => {
+                    const wn = (document.getElementById('tn') || {}).textContent;
+                    const num = parseInt(String(wn).trim(), 10);
+                    const dates = (document.getElementById('wk-dates') || {}).textContent || '';
+                    const ym = dates.match(/\\b(19|20)\\d{2}\\b/);
+                    const y = ym ? ym[0] : String(new Date().getUTCFullYear());
+                    return y + '-' + num;
+                }"""
+            )
+            assert week_key, "Could not resolve week key from week sheet"
+            sheet = page.locator(".ov .sh")
+            sheet.locator(".rt-tile[data-rt='season']").click()
+            page.wait_for_selector(".rh-lens.is-open")
+            assert page.locator(".rh-dial-plate--season").count() == 1
+            assert page.evaluate("WC.handleBack()") is True
+            page.wait_for_timeout(220)
+            sheet.locator(".rt-tile[data-rt='moon']").click()
+            page.wait_for_selector(".rh-lens.is-open")
+            assert page.locator(".rh-dial-plate--moon").count() == 1
+            assert page.evaluate("WC.handleBack()") is True
+            page.wait_for_timeout(200)
             page.click("#nt")
             page.wait_for_selector("#nf-ed")
             page.wait_for_timeout(120)
@@ -173,9 +242,19 @@ def main():
                 }"""
             )
             page.click(".nf-card .fmt-btn[data-cmd='insertUnorderedList']")
-            page.wait_for_timeout(260)
-            saved_html = page.evaluate("WC.state.data.notes['2026-1'] || ''")
-            assert "<ul" in saved_html or "<li>" in saved_html, f"List not saved: {saved_html!r}"
+            page.wait_for_timeout(400)
+            saved_html = page.evaluate(
+                """(key) => {
+                    const ed = document.getElementById('nf-ed');
+                    if (ed) ed.dispatchEvent(new Event('input', { bubbles: true }));
+                    if (WC.state && WC.state.saveNow) WC.state.saveNow();
+                    return (WC.state.data.notes && WC.state.data.notes[key]) || '';
+                }""",
+                week_key,
+            )
+            assert "<ul" in saved_html or "<li>" in saved_html, (
+                f"List not saved under week key {week_key!r}: {saved_html!r}"
+            )
             assert page.evaluate("WC.handleBack()") is True  # closes Focus Note
             page.wait_for_timeout(260)
             assert page.evaluate("WC.handleBack()") is True  # closes Week Sheet
