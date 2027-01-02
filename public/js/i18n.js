@@ -249,8 +249,6 @@
       wt4Title: 'Season & Moon dials',
       wt4Desc: 'Drag the ring to explore seasons across the year, or switch to Moon above.',
       wtTapHint: 'Drag ring to explore',
-      inThisWeek: 'इस सप्ताह {event} · {date}',
-      thisWeekDot: 'यह सप्ताह · {date}',
       inThisWeek: '{event} this week · {date}',
       thisWeekDot: 'This week · {date}'
     },

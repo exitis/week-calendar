@@ -1,6 +1,6 @@
 [package]
 name = "week-calendar"
-version = "1.0.0"
+version = "0.1.0"
 description = "A calm, offline-first personal week calendar and focus tracker"
 authors = ["exitis"]
 edition = "2021"

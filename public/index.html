@@ -35,8 +35,7 @@
     }
     var meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
-      var bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
-      if (bg) meta.content = bg;
+      meta.content = isDark ? '#0c0c0b' : '#f4f2ec';
     }
   } catch (e) {}
 })();

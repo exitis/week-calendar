@@ -426,11 +426,25 @@ test('i18n & icons: Hindi Devanagari/Roman numerals, English Indian/Standard nam
   state.data.numerals = 'devanagari';
 });
 
-test('state: monthHighlight defaults off and validates palette across backup round-trip', () => {
-  localStorage.removeItem('wc_v4');
+test('state: monthHighlight defaults off, migrates legacy sky -> dusk, and validates palettes', () => {
+  localStorage.removeItem('wk2');
+  state.data.monthHighlight = 0;
+  state.data.monthPalette = 'stone';
   state.load();
   assert.strictEqual(state.data.monthHighlight, 0);
   assert.strictEqual(state.data.monthPalette, 'stone');
+
+  const migrated = state.parseSettingsBackup(JSON.stringify({
+    monthHighlight: 1,
+    monthPalette: 'sky'
+  }));
+  assert.strictEqual(migrated.monthPalette, 'dusk');
+
+  const seasonPal = state.parseSettingsBackup(JSON.stringify({
+    monthHighlight: 1,
+    monthPalette: 'season'
+  }));
+  assert.strictEqual(seasonPal.monthPalette, 'season');
 
   const parsed = state.parseSettingsBackup(JSON.stringify({
     monthHighlight: 1,
@@ -448,6 +462,17 @@ test('state: monthHighlight defaults off and validates palette across backup rou
 
   // Invalid palette rejected cleanly
   assert.throws(() => state.parseSettingsBackup(JSON.stringify({ monthPalette: 'neon' })), /No valid/);
+});
+
+test('version: package.json, tauri.conf.json, and Cargo.toml stay in sync', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  const tauri = JSON.parse(fs.readFileSync(path.join(ROOT, 'src-tauri', 'tauri.conf.json'), 'utf8'));
+  const cargo = fs.readFileSync(path.join(ROOT, 'src-tauri', 'Cargo.toml'), 'utf8');
+  const m = cargo.match(/^version\s*=\s*"([^"]+)"/m);
+  assert(m, 'Cargo.toml version not found');
+  assert.strictEqual(pkg.version, '0.1.0');
+  assert.strictEqual(tauri.version, pkg.version);
+  assert.strictEqual(m[1], pkg.version);
 });
 
 console.log(`\nALL ${passed} UNIT TEST SUITES PASSED.`);
