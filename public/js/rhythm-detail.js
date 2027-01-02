@@ -1,7 +1,7 @@
 /*
  Rhythm Detail Inline Slide View + Crafted App Opening Splash Controller
  - Tactile geometric brand-mark opening choreography (icon.svg week-bars + today-dot)
- - In-page slide-in view inside Current Week (#p1) or Week Sheet (.sh) with Back button + Season/Moon toggle (zero full-page blur!)
+ - Seamless in-place expandable drawer below .wk-rhythm-grid inside Current Week (#p1) or Week Sheet (.sh)
  - Slim horological Season wheel with gentle breathing arc & 52-week bezel ticks
  - Decluttered, Week-Anchored Real-Moon wheel showing this week's 7-day lunar arc on the orbit + single calm week-relation footer
  - Full English (Indian/Standard) & pure Devanagari Hindi localization via WC.i18n
@@ -24,6 +24,7 @@
   var activeKind = null;
   var prevFocus = null;
   var uidCounter = 0;
+  var swapSeq = 0;
 
   function prefersReducedMotion() {
     return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -774,10 +775,11 @@
 
     /* Check if Purnima (Full) or Amavasya (New) lands inside this 7-day week */
     var weekMilestone = null;
-    if (lunar && typeof lunar.dayKind === 'function') {
+    if (lunar && typeof lunar.dayInfo === 'function') {
       for (var d = 0; d < 7; d++) {
         var dayUtc = wStartMs + d * DAY_MS;
-        var dk = lunar.dayKind(dayUtc);
+        var dInfo = lunar.dayInfo(dayUtc);
+        var dk = dInfo && dInfo.event;
         if (dk === 'full' || dk === 'new') {
           weekMilestone = {
             kind: dk,
@@ -896,11 +898,18 @@
         });
         hit.appendChild(svgEl('circle', { cx: cp.x.toFixed(1), cy: cp.y.toFixed(1), r: '18', fill: 'transparent' }));
         hit.appendChild(buildMiniMoonIcon(Number(cp.x.toFixed(1)), Number(cp.y.toFixed(1)), 7.0, card.kind));
-        hit.addEventListener('click', function (ev) {
+        function activateCardinal(ev) {
           ev.stopPropagation();
           tickHaptic();
           previewState = true;
           driver.glideTo(card.deg, 320);
+        }
+        hit.addEventListener('click', activateCardinal);
+        hit.addEventListener('keydown', function (ev) {
+          if (ev.key === 'Enter' || ev.key === ' ') {
+            ev.preventDefault();
+            activateCardinal(ev);
+          }
         });
         svg.appendChild(hit);
         cardEls.push({ el: hit, card: card });
@@ -1074,6 +1083,7 @@
     if (!activeDrawer) return;
     if (e.key === 'Escape') {
       e.preventDefault();
+      e.stopPropagation();
       closeActive();
     }
   }
@@ -1141,8 +1151,9 @@
       if (activeDrawer._stopDriver) {
         try { activeDrawer._stopDriver(); } catch (_) {}
       }
+      var mySeq = ++swapSeq;
       var swapCard = function () {
-        if (!activeDrawer || !bodyEl) return;
+        if (mySeq !== swapSeq || !activeDrawer || !bodyEl) return;
         while (bodyEl.firstChild) bodyEl.removeChild(bodyEl.firstChild);
         var nextCard = (curKind === 'season') ? buildSeasonCard(opts) : buildMoonCard(opts);
         activeDrawer._stopDriver = nextCard._stopDriver;
