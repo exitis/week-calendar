@@ -41,9 +41,6 @@
   var scrubIndex = -1;
   var scrubTargetTop = null;
   var scrubCamFrame = 0;
-  var scrubLerp = 0.085;
-  var scrubLastX = 0;
-  var scrubLastT = 0;
   var highlightedIndex = -1;
   var stripRect = null;
   var highlightTimer = 0;
@@ -1088,6 +1085,12 @@
     el.addEventListener('pointerup', cancelHold);
     el.addEventListener('pointercancel', cancelHold);
     el.addEventListener('pointerleave', cancelHold);
+    el.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        launchFireworks();
+      }
+    });
     el.addEventListener('contextmenu', function (e) { e.preventDefault(); });
   }
 
@@ -1290,8 +1293,6 @@
     ui.strip.innerHTML = barsHtml;
     highlightedBarIndex = -1;
   }
-
-  function clearStripWave() {}
 
   function extendContinuousYears() {
     extendFrame = 0;
@@ -1533,7 +1534,7 @@
   }
 
   function renderCurrentWeek(precomputedColors) {
-    if (WC.rhythmDetail && WC.rhythmDetail.closeActive) WC.rhythmDetail.closeActive();
+    if (WC.rhythmDetail && WC.rhythmDetail.closeActive) WC.rhythmDetail.closeActive(true);
     var prevScroll = ui.p1.scrollTop;
     var curTuple = currentWeekTuple();
     var curYear = curTuple[0];
@@ -1752,7 +1753,6 @@
   /* ---------- Scrubber & Global Events ---------- */
   function clearScrubHighlight() {
     clearTimeout(highlightTimer);
-    clearStripWave();
     if (ui.list) ui.list.classList.remove('scrub');
     if (ui.stripTrack) ui.stripTrack.classList.remove('scrubbing');
     if (ui.scrubTip) ui.scrubTip.classList.remove('on');
@@ -2122,6 +2122,7 @@
               colors.clearCache();
               applyTheme();
               applyLocale();
+              applyMonthHighlight();
             }
             if (activeSheet.syncFromState) activeSheet.syncFromState();
             pendingSync = diff;
